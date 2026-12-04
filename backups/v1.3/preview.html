@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>错题本预览 · SLOFFDE</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <link rel="stylesheet" href="assets/quiz.css" />
+  <link rel="stylesheet" href="assets/wrong.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../index.html" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="../../index.html#papers" style="text-decoration:none">← 返回资料页</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main id="wrong-app" class="container quiz-container">
+    <div class="loading-block"><div class="spinner"></div><p>正在读取本机错题…</p></div>
+  </main>
+
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="assets/wrong-store.js"></script>
+  <script>
+    // 造一批假错题。?empty=1 看空状态；?few=1 只看 1 条
+    (function () {
+      var WB = window.WrongBook;
+      try { localStorage.removeItem(WB.keyOf('guest')); } catch (e) {}
+      if (location.search.indexOf('empty') >= 0) return;
+
+      var A = {
+        stem: '下列哪块骨属于脑颅骨？',
+        options: [{ letter: 'A', text: '上颌骨' }, { letter: 'B', text: '蝶骨' }, { letter: 'C', text: '下颌骨' }, { letter: 'D', text: '颧骨' }],
+        answer: 'B', explain: '脑颅骨共 8 块：额骨、筛骨、蝶骨、枕骨各 1 块，顶骨、颞骨各 2 块。上颌骨、下颌骨、颧骨都属于面颅骨。', type: 'single'
+      };
+      var B = {
+        stem: '膝关节的韧带包括下列哪些？',
+        options: [{ letter: 'A', text: '前交叉韧带' }, { letter: 'B', text: '后交叉韧带' }, { letter: 'C', text: '腓侧副韧带' }, { letter: 'D', text: '胫侧副韧带' }],
+        answer: 'ABCD', explain: '膝关节内有前、后交叉韧带，外侧有腓侧副韧带，内侧有胫侧副韧带。', type: 'multi'
+      };
+      var C = {
+        stem: '心动周期中，心室血液充盈主要依靠心房收缩。',
+        options: [{ letter: 'A', text: '正确' }, { letter: 'B', text: '错误' }],
+        answer: 'B', explain: '心室充盈主要靠心室舒张产生的“抽吸”作用，心房收缩只贡献约 25%。', type: 'tf'
+      };
+      var D = {
+        stem: '肾小球滤过膜由哪三层结构组成？',
+        options: [{ letter: 'A', text: '毛细血管内皮' }, { letter: 'B', text: '基膜' }, { letter: 'C', text: '足细胞裂孔膜' }, { letter: 'D', text: '球旁细胞' }],
+        answer: 'ABC', explain: '滤过膜 = 内皮细胞层 + 基膜 + 足细胞裂孔膜。球旁细胞属于近球小体，不参与滤过屏障。', type: 'multi'
+      };
+
+      WB.add('guest', A, 'A', { resourceId: '1', resourceTitle: '2023-2024学年 系统解剖学期末' });
+      WB.add('guest', A, 'C', { resourceId: '1', resourceTitle: '2023-2024学年 系统解剖学期末' });
+      WB.add('guest', B, 'AB', { resourceId: '1', resourceTitle: '2023-2024学年 系统解剖学期末' });
+      WB.add('guest', C, 'A', { resourceId: '2', resourceTitle: '生理学 循环系统练习' });
+      WB.add('guest', D, 'ABD', { resourceId: '3', resourceTitle: '组织学与胚胎学 随堂测' });
+      // 一条连对 2 次→已掌握；一条连对 1/2，用来看列表上的连对进度标签
+      WB.markRight('guest', WB.fpOf(C));
+      WB.markRight('guest', WB.fpOf(C));
+      WB.markRight('guest', WB.fpOf(B));
+
+      if (location.search.indexOf('few') >= 0) {
+        WB.remove('guest', WB.fpOf(B));
+        WB.remove('guest', WB.fpOf(D));
+      }
+      if (location.search.indexOf('drill') >= 0) location.hash = '#drill';
+    })();
+  </script>
+  <script src="assets/wrong.js"></script>
+</body>
+</html>

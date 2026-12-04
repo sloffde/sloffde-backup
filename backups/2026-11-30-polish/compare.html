@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SLOFFDE · 视觉精简改版预览</title>
+<style>
+  :root {
+    --teal-900: #004d40; --teal-800: #00695c; --teal-700: #00897b; --teal-300: #4db6ac;
+    --teal-soft: #e0f2f1; --amber: #ffc107; --amber-dark: #ff8f00; --amber-soft: #fff8e1;
+    --bg: #f4f7f6; --surface: #fff; --surface-soft: #f7faf9; --border: #dce8e5;
+    --text: #17332f; --muted: #607b76; --danger: #c62828;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.65 "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 70px; }
+  header .eyebrow { font-size: 12px; font-weight: 700; color: var(--amber-dark); letter-spacing: 1px; }
+  h1 { font-size: 28px; margin: 6px 0 8px; letter-spacing: -.3px; }
+  .lead { color: var(--muted); max-width: 760px; margin: 0 0 18px; }
+  .badge-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
+  .pill { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .pill.warn { background: var(--amber-soft); border-color: #ffe082; color: #8a5a00; }
+
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(206px, 1fr)); gap: 12px; margin-bottom: 26px; }
+  .scard { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 16px 14px; box-shadow: 0 6px 20px rgba(0,77,64,.05); }
+  .scard .k { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .5px; }
+  .scard h3 { margin: 4px 0 8px; font-size: 15px; }
+  .scard p { margin: 0; font-size: 13px; color: var(--muted); }
+  .delta { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; font-weight: 700; }
+  .delta .old { color: var(--muted); text-decoration: line-through; opacity: .8; font-weight: 600; }
+  .delta .new { color: var(--teal-800); background: var(--teal-soft); border-radius: 999px; padding: 1px 9px; }
+  .delta .ar { color: var(--border); }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+  .tab { border: 0; background: none; padding: 10px 14px; color: var(--muted); font-weight: 700; font-size: 13.5px; border-bottom: 2px solid transparent; cursor: pointer; }
+  .tab.active { color: var(--teal-800); border-bottom-color: var(--teal-800); }
+  .tab:hover { color: var(--teal-800); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .item { margin-bottom: 26px; }
+  .item-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .item-head h2 { margin: 0; font-size: 16px; }
+  .item-head .why { color: var(--muted); font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .shot { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .shot .cap { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--muted); background: var(--surface-soft); }
+  .shot .cap i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); display: inline-block; }
+  .shot.after .cap { color: var(--teal-800); background: linear-gradient(180deg, #e9f7f4, #f7faf9); }
+  .shot.after .cap i { background: var(--teal-300); }
+  .shot img { display: block; width: 100%; cursor: zoom-in; }
+  .shot img:hover { filter: brightness(.98); }
+  .shot .note { font-size: 11.5px; color: var(--muted); padding: 7px 12px; border-top: 1px dashed var(--border); }
+  .single { max-width: 560px; }
+
+  .links { margin-top: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+  .links h3 { margin: 0 0 10px; font-size: 15px; }
+  .links .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 8px 14px; border-radius: 9px; font-weight: 700; font-size: 13px; text-decoration: none; }
+  .btn:hover { border-color: var(--teal-300); background: var(--surface-soft); }
+  .btn.primary { background: var(--teal-800); border-color: var(--teal-800); color: #fff; }
+  .btn.primary:hover { background: var(--teal-900); }
+  .links p { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
+  footer { margin-top: 26px; text-align: center; color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 860px) {
+    .pair { grid-template-columns: 1fr; }
+    h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">UI REVIEW · 未发布</div>
+    <h1>视觉精简方案 · 改版预览</h1>
+    <p class="lead">把页面里重复、低频、纯装饰的部分收起来，让「资料」本身更靠前。下面是四个主要页面的改版前后对照，都可以点开真机尺寸的可交互预览。</p>
+    <div class="badge-row">
+      <span class="pill warn">⚠ 仅本地预览，线上仍是旧版</span>
+      <span class="pill">顶栏 108px → 60px</span>
+      <span class="pill">首屏内容整体上移约 48px</span>
+      <span class="pill">后台统计卡 11 个 → 4 个</span>
+    </div>
+  </header>
+
+  <div class="summary">
+    <div class="scard">
+      <div class="k">01 · 顶栏</div>
+      <h3>9 个导航项收成 5 + 更多</h3>
+      <p>贡献指南、免责声明、操作手册放进「更多 ▾」；搜索框从独占一行改成同一行右侧。</p>
+      <div class="delta"><span class="old">两行</span><span class="ar">→</span><span class="new">一行</span></div>
+    </div>
+    <div class="scard">
+      <div class="k">02 · 首页</div>
+      <h3>Hero 从「居中堆叠」改「左右分栏」</h3>
+      <p>删掉与导航重复的 4 个胶囊链接，免责声明压成一行带链接，补上资料 / 科目 / 文件夹的数字。</p>
+      <div class="delta"><span class="old">420px</span><span class="ar">→</span><span class="new">200px</span></div>
+    </div>
+    <div class="scard">
+      <div class="k">03 · 筛选</div>
+      <h3>两排无标题标签 → 一张筛选条</h3>
+      <p>「年级 / 科目」加行首标签，补上「全部」；手机端整行横向滑动，不再把字挤成竖排。</p>
+      <div class="delta"><span class="old">2 排</span><span class="ar">→</span><span class="new">1 张卡</span></div>
+    </div>
+    <div class="scard">
+      <div class="k">04 · 资料卡</div>
+      <h3>三行小字合并成两行</h3>
+      <p>年级/科目、上传者、大小/日期重新排布；没有简介就不再留空档；按钮从 4 个减到 2–3 个。</p>
+      <div class="delta"><span class="old">4 按钮</span><span class="ar">→</span><span class="new">2 按钮</span></div>
+    </div>
+    <div class="scard">
+      <div class="k">05 · 管理后台</div>
+      <h3>统计卡合并，表格行操作收敛</h3>
+      <p>7 张顶部统计卡合成 4 张（带第二行说明）；文件夹页内重复的 4 张改成一行小字汇总；表格每行 5 个按钮 → ↑ ↓ ⋯。</p>
+      <div class="delta"><span class="old">11 张</span><span class="ar">→</span><span class="new">4 张</span></div>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-p="home">首页</button>
+    <button class="tab" data-p="browse">资料浏览</button>
+    <button class="tab" data-p="admin">管理后台</button>
+    <button class="tab" data-p="mobile">手机端</button>
+    <button class="tab" data-p="detail">交互细节</button>
+  </div>
+
+  <section class="panel active" id="p-home">
+    <div class="item">
+      <div class="item-head"><h2>首页首屏</h2><span class="why">原来品牌、两个入口、四个胶囊链接、免责声明全部居中堆叠，视线要上下走 400 多像素。</span></div>
+      <div class="pair">
+        <div class="shot"><div class="cap"><i></i>改版前</div><img src="shots/before-home.png" alt="改版前首页"><div class="note">Hero 居中堆叠；四个胶囊链接与导航重复；免责声明 3 行压在色块里。</div></div>
+        <div class="shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-home.png" alt="改版后首页"><div class="note">左品牌 + 右入口两栏；数字直接告诉新生「有多少东西」；免责声明压成一行并可点进详情。</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-browse">
+    <div class="item">
+      <div class="item-head"><h2>栏目页：筛选条与卡片</h2><span class="why">两排标签没有标题，新用户不知道哪排是年级；卡片里三行小字挤在一起，按钮一排 4 个。</span></div>
+      <div class="pair">
+        <div class="shot"><div class="cap"><i></i>改版前</div><img src="shots/before-papers2.png" alt="改版前栏目页"><div class="note">两排无标题标签；卡片按钮 4 个；提示文案两行；搜索框占一行。</div></div>
+        <div class="shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-papers.png" alt="改版后栏目页"><div class="note">筛选条带「年级 / 科目」标签并补「全部」；卡片信息两行 + 2 个主按钮 + ⋯；提示压成一行。</div></div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="item-head"><h2>全站检索结果</h2><span class="why">检索结果里文件夹归属会和小字一起被挤断，索性只留上传者与大小日期。</span></div>
+      <div class="single shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-search.png" alt="改版后检索结果"><div class="note">卡片高度一致，按钮固定底部；关键词与清除按钮都在顶栏。</div></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-admin">
+    <div class="item">
+      <div class="item-head"><h2>文件夹管理</h2><span class="why">顶部 7 张统计卡 + 页内 4 张 + 每行 5 个按钮，真正要操作的表格被压到折叠线下。</span></div>
+      <div class="pair">
+        <div class="shot"><div class="cap"><i></i>改版前</div><img src="shots/before-admin2.png" alt="改版前后台"><div class="note">11 张统计卡分两处；「排序」列显示 90/80 这类内部值；每行 5 个按钮。</div></div>
+        <div class="shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-admin.png" alt="改版后后台"><div class="note">4 张卡带第二行说明；标签页带数量；页内改成一行汇总；行操作 ↑ ↓ ⋯。</div></div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="item-head"><h2>友情链接管理</h2><span class="why">同一套精简规则：去掉「排序」列、按钮收进 ⋯。</span></div>
+      <div class="single shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-links.png" alt="改版后友链管理"><div class="note">「置顶 / 编辑 / 删除」在 ⋯ 里，↑ ↓ 留在一级。</div></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-mobile">
+    <div class="item">
+      <div class="item-head"><h2>手机端（390 × 844）</h2><span class="why">手机上最怕一行塞不下：科目标签原来被压成竖排，现在改成横向滑动。</span></div>
+      <div class="pair">
+        <div class="shot"><div class="cap"><i></i>改版前</div><img src="shots/before-mobile.png" alt="改版前手机端"><div class="note">年级、科目各占一排，一共吃掉 4 行；卡片按钮 4 个，窄屏上会挤到第二行。</div></div>
+        <div class="shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-mobile.png" alt="改版后手机端"><div class="note">筛选条一行内滑动；卡片 2 个按钮 + ⋯；顶栏紧凑但功能都在。</div></div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="item-head"><h2>手机首页</h2><span class="why">Hero 变单栏，数字入口都在一屏内。</span></div>
+      <div class="single shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-mobile-home.png" alt="改版后手机首页"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-detail">
+    <div class="item">
+      <div class="item-head"><h2>顶栏「更多」</h2><span class="why">三个静态页收进下拉，导航从 9 项变 7 项，鼠标点一下就在按钮正下方展开。</span></div>
+      <div class="single shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-more.png" alt="更多菜单"></div>
+    </div>
+    <div class="item">
+      <div class="item-head"><h2>表格行操作浮层</h2><span class="why">⋯ 弹出的是浮层（fixed 定位），不会被表格横向滚动容器裁掉；点空白或 Esc 收起。</span></div>
+      <div class="single shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-rowpop.png" alt="行操作浮层"></div>
+    </div>
+    <div class="item">
+      <div class="item-head"><h2>上传表单</h2><span class="why">必需字段 5 个 + 可选字段折叠，一屏内看完，不用滚动。</span></div>
+      <div class="single shot after"><div class="cap"><i></i>改版后</div><img src="shots/after-form.png" alt="上传表单"></div>
+    </div>
+  </section>
+
+  <div class="links">
+    <h3>可交互预览（本机打开，不连线上数据）</h3>
+    <div class="row">
+      <a class="btn primary" href="preview.html" target="_blank" rel="noopener">桌面端预览</a>
+      <a class="btn" href="mobile-frame.html" target="_blank" rel="noopener">手机端预览（390px）</a>
+      <a class="btn" href="before-preview.html" target="_blank" rel="noopener">改版前对照</a>
+    </div>
+    <p>预览用假数据跑真实 <code>app.js</code> + <code>styles.css</code>，顶栏菜单、卡片 ⋯、批量整理、文件夹、后台表格都能点。确认没问题我再改版本号并发布到线上。</p>
+  </div>
+
+  <footer>SLOFFDE · 视觉精简预览 · 资料仅供学习交流，不作为临床诊疗依据</footer>
+</div>
+
+<script>
+  // 点图放大：原图在新标签页打开
+  Array.prototype.forEach.call(document.querySelectorAll('.shot img'), function (img) {
+    img.title = '点击查看原尺寸';
+    img.addEventListener('click', function () { window.open(img.src, '_blank', 'noopener'); });
+  });
+
+  var tabs = document.querySelectorAll('.tab');
+  Array.prototype.forEach.call(tabs, function (t) {
+    t.addEventListener('click', function () {
+      Array.prototype.forEach.call(tabs, function (x) { x.classList.remove('active'); });
+      t.classList.add('active');
+      Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (p) { p.classList.remove('active'); });
+      var p = document.getElementById('p-' + t.dataset.p);
+      if (p) p.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

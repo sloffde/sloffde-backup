@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLOFFDE · 本科医学生学习资料共享平台</title>
+  <link rel="stylesheet" href="styles.css?v=20261130c" />
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <!-- JSZip 必须在 docx-preview 之前加载，后者依赖前者的全局对象 -->
+  <script src="vendor/jszip.min.js?v=20261129d"></script>
+  <script src="vendor/docx-preview.min.js?v=20261129d"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261129d"></script>
+  <script src="vendor/marked.min.js?v=20261129d"></script>
+  <script src="vendor/purify.min.js?v=20261129d"></script>
+  <script src="config.js?v=20261129d"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" data-action="go" data-view="home">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </button>
+      <nav class="nav" id="main-nav">
+        <button data-action="go" data-view="home" class="nav-link active">首页</button>
+        <button data-action="go" data-view="papers" class="nav-link">历年题</button>
+        <button data-action="go" data-view="notes" class="nav-link">学习笔记</button>
+        <button data-action="go" data-view="library" class="nav-link">资料库</button>
+        <button data-action="go" data-view="guide" class="nav-link">贡献指南</button>
+        <button data-action="go" data-view="disclaimer" class="nav-link">免责声明</button>
+        <button data-action="go" data-view="manual" class="nav-link">操作手册</button>
+        <button data-action="go" data-view="admin" class="nav-link admin-only">管理后台</button>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main id="app" class="container">
+    <div class="loading-block"><div class="spinner"></div><p>正在加载资料平台…</p></div>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="app.js?v=20261130c"></script>
+</body>
+</html>

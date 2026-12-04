@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v1.2 首页居中 · 前后对照</title>
+<style>
+  :root { --teal: #00897b; --ink: #16211f; --muted: #6b7d7a; --line: #dfe7e5; --bg: #f6f8f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.65 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 30px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 22px; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 26px; }
+  .sum { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .sum b { display: block; font-size: 13px; margin-bottom: 6px; }
+  .sum .tag { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+  .old { color: #b06a2c; }
+  .new { color: var(--teal); font-weight: 700; }
+  .ar { color: #b9c6c3; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 12px; }
+  .shot { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .shot header { padding: 10px 14px; font-size: 12.5px; font-weight: 700; border-bottom: 1px solid var(--line); background: #fbfdfc; display: flex; justify-content: space-between; }
+  .shot header .k { color: var(--muted); font-weight: 600; }
+  .shot img { display: block; width: 100%; cursor: zoom-in; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 4px 0 26px; }
+  h2 { font-size: 17px; margin: 34px 0 12px; padding-left: 10px; border-left: 3px solid var(--teal); }
+  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>v1.2 · 首页门户卡居中</h1>
+  <p class="lead">把原来「左边品牌 + 右边两个入口」横铺一整条的门户区，改成一块居中摆在屏幕正中的门户卡：品牌在上、两个入口在下、底部一行免责提示。桌面端垂直居中，手机端不强制竖向居中（避免多出空白）。</p>
+
+  <div class="summary">
+    <div class="sum"><b>卡片位置</b><span class="old">贴满整行、内容靠左</span> <span class="ar">→</span> <span class="new">居中</span></div>
+    <div class="sum"><b>卡片宽度</b><span class="old">1220px 满宽</span> <span class="ar">→</span> <span class="new">820px</span></div>
+    <div class="sum"><b>竖向位置</b><span class="old">贴顶，下方大片空白</span> <span class="ar">→</span> <span class="new">屏幕正中</span></div>
+    <div class="sum"><b>内容对齐</b><span class="old">左对齐两栏</span> <span class="ar">→</span> <span class="new">居中单列</span></div>
+  </div>
+
+  <h2>1440 × 900 桌面端</h2>
+  <div class="pair">
+    <div class="shot">
+      <header><span>改版前 · v1.1</span><span class="k">铺满整行</span></header>
+      <img src="shots/before-1440.png" alt="改版前首页" />
+    </div>
+    <div class="shot">
+      <header><span>改版后 · v1.2</span><span class="k">居中门户卡</span></header>
+      <img src="shots/after-1440.png" alt="改版后首页" />
+    </div>
+  </div>
+  <p class="note">左边品牌区与右边入口卡片被压成一条长条，视觉重心偏左、下方空出一大截；右边收成一块 820px 的卡，落在屏幕正中央。</p>
+
+  <h2>1280 × 720 小笔记本</h2>
+  <div class="pair">
+    <div class="shot">
+      <header><span>改版前</span><span class="k">—</span></header>
+      <img src="shots/before-1280.png" alt="改版前 1280" />
+    </div>
+    <div class="shot">
+      <header><span>改版后</span><span class="k">—</span></header>
+      <img src="shots/after-1280.png" alt="改版后 1280" />
+    </div>
+  </div>
+
+  <h2>390px 手机端</h2>
+  <div class="pair">
+    <div class="shot">
+      <header><span>改版前</span><span class="k">—</span></header>
+      <img src="shots/before-mobile.png" alt="改版前手机" />
+    </div>
+    <div class="shot">
+      <header><span>改版后</span><span class="k">内容居中，卡片不再强制竖向居中</span></header>
+      <img src="shots/after-mobile.png" alt="改版后手机" />
+    </div>
+  </div>
+
+  <h2>想看真实交互？</h2>
+  <p class="note">打开 <a href="preview.html">preview.html</a>（本地假数据跑真实 app.js）或 <a href="mobile-home.html">mobile-home.html</a>（390px 手机壳）。点两个入口卡、点顶栏「更多」都能正常跳转。</p>
+</div>
+<script>
+  Array.prototype.forEach.call(document.querySelectorAll('.shot img'), function (img) {
+    img.title = '点击查看原尺寸';
+    img.addEventListener('click', function () { window.open(img.src, '_blank', 'noopener'); });
+  });
+</script>
+</body>
+</html>

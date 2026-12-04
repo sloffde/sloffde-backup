@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>错题本 · SLOFFDE</title>
+  <link rel="stylesheet" href="styles.css?v=20261203v15" />
+  <link rel="stylesheet" href="quiz.css?v=20261203v15" />
+  <link rel="stylesheet" href="wrong.css?v=20261203v15" />
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <script src="config.js?v=20261130a"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./?sharecode=IRVZDGUFPK#papers" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="./?sharecode=IRVZDGUFPK#papers" style="text-decoration:none">← 返回资料页</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main id="wrong-app" class="container quiz-container">
+    <div class="loading-block"><div class="spinner"></div><p>正在读取本机错题…</p></div>
+  </main>
+
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="wrong-store.js?v=20261203v15"></script>
+  <script src="wrong.js?v=20261203v15"></script>
+</body>
+</html>

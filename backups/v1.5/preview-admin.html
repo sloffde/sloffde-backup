@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈建议后台预览 · SLOFFDE v1.5</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../index.html" style="text-decoration:none">
+        <span class="brand-mark">S</span><span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="preview.html" style="text-decoration:none">← 返回</a>
+      </nav>
+      <div class="user-area"><span class="user-chip badge-admin">管理员 · 管理员</span><button class="btn btn-sm">退出</button></div>
+    </div>
+  </header>
+  <main id="app" class="container">
+    <div class="page-head"><div><h1>管理后台</h1><p>维护资料、文件夹、科目、公告、友情链接与反馈建议，查看访问情况和用户权限。</p></div></div>
+    <div class="stat-grid">
+      <div class="card stat"><div class="num">2</div><div class="label">资料总数</div><div class="sub">历年题 1 · 笔记 1 · 其他 0</div></div>
+      <div class="card stat"><div class="num">0</div><div class="label">科目总数</div><div class="sub">文件夹 0 个</div></div>
+      <div class="card stat"><div class="num">1</div><div class="label">注册用户</div><div class="sub">管理员 1 位</div></div>
+      <div class="card stat"><div class="num">56</div><div class="label">今日访问</div><div class="sub">累计 1234 次浏览</div></div>
+    </div>
+    <div class="tabs">
+      <button class="tab">资料管理</button><button class="tab">文件夹管理</button><button class="tab">科目管理</button>
+      <button class="tab">公告管理</button><button class="tab">友情链接</button>
+      <button class="tab active">反馈建议<span class="tab-n">2</span></button>
+      <button class="tab">访问监控</button><button class="tab">用户管理</button>
+    </div>
+    <div class="card panel" style="margin-bottom:16px"><div class="admin-sum" style="margin-bottom:0">
+      <span>共 <b>3</b> 条反馈</span><span>待处理 <b>2</b> 条</span>
+      <span class="small muted">反馈内容仅管理员可见，提交者匿名浏览</span>
+    </div></div>
+    <div class="card panel">
+      <div class="table-wrap"><table class="data"><thead><tr><th>标题 / 来源</th><th>内容</th><th>状态</th><th>操作</th></tr></thead><tbody>
+        <tr>
+          <td><div class="fb-cell"><strong>建议增加生化题库</strong><div class="small muted">建议 · 同学A · 12-03 20:10</div></div></td>
+          <td><div class="fb-content">希望能补充大一生物化学的期末题库，最近复习找不到题目。</div><div class="small muted">联系方式：a@example.com</div></td>
+          <td><select class="fb-status"><option selected>待处理</option><option>已处理</option><option>已忽略</option></select></td>
+          <td><div class="row-actions"><button class="btn btn-sm">回复</button><button class="btn btn-sm btn-danger">删除</button></div></td>
+        </tr>
+        <tr>
+          <td><div class="fb-cell"><strong>题库第3题答案疑似有误</strong><div class="small muted">资料纠错 · 匿名同学 · 12-02 14:30</div></div></td>
+          <td><div class="fb-content">第3题问“下列哪块骨属于脑颅骨”，标准答案应该是蝶骨，题库里标的是上颌骨。</div></td>
+          <td><select class="fb-status"><option selected>待处理</option><option>已处理</option><option>已忽略</option></select></td>
+          <td><div class="row-actions"><button class="btn btn-sm">回复</button><button class="btn btn-sm btn-danger">删除</button></div></td>
+        </tr>
+        <tr>
+          <td><div class="fb-cell"><strong>下载按钮偶尔没反应</strong><div class="small muted">问题反馈 · 访客 · 12-01 09:15</div></div></td>
+          <td><div class="fb-content">在手机上点下载，有时候没有任何提示。</div><div class="small fb-reply">回复：已修复，请刷新页面重试。</div></td>
+          <td><select class="fb-status"><option>待处理</option><option selected>已处理</option><option>已忽略</option></select></td>
+          <td><div class="row-actions"><button class="btn btn-sm">回复</button><button class="btn btn-sm btn-danger">删除</button></div></td>
+        </tr>
+      </tbody></table></div>
+    </div>
+  </main>
+</body>
+</html>

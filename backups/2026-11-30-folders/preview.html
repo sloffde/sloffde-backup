@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UI 自检</title>
+<link rel="stylesheet" href="../../styles.css?v=20261130h" />
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <button class="brand" data-action="go" data-view="home">
+      <span class="brand-mark">S</span>
+      <span><b>SLO</b><em>FFDE</em></span>
+    </button>
+    <button class="nav-toggle" id="nav-toggle" type="button" data-action="toggle-nav"
+            aria-controls="main-nav" aria-expanded="false" aria-label="展开导航菜单">☰</button>
+    <nav class="nav" id="main-nav">
+      <button data-action="go" data-view="home" class="nav-link">首页</button>
+      <button data-action="go" data-view="papers" class="nav-link active">历年题</button>
+      <button data-action="go" data-view="notes" class="nav-link">学习笔记</button>
+      <button data-action="go" data-view="library" class="nav-link">资料库</button>
+      <button data-action="go" data-view="manual" class="nav-link">操作手册</button>
+    </nav>
+    <div class="user-area" id="user-area"></div>
+  </div>
+  <div class="topbar-search">
+    <div class="topbar-search-inner">
+      <span class="sic">⌕</span>
+      <input id="global-search" type="search" autocomplete="off" placeholder="全站检索：标题 / 科目 / 章节 / 知识点 / 上传者…" />
+      <button id="global-search-clear" type="button" title="清除搜索" aria-label="清除搜索">×</button>
+    </div>
+  </div>
+</header>
+
+<main id="app" class="container"><div class="loading-block"><div class="spinner"></div><p>正在加载…</p></div></main>
+<div id="modal-root"></div>
+<div id="toast-root" class="toast-root"></div>
+
+<script>
+  window.APP_PUBLIC_CONFIG = { endpoint: 'x', oauthRelayBaseUrl: 'y', publishableKey: 'z' };
+  var DATA = {
+    subjects: [
+      { id: 1, grade: '大一', name: '系统解剖学', sort_order: 1 },
+      { id: 2, grade: '大一', name: '组织学与胚胎学', sort_order: 2 },
+      { id: 3, grade: '大一', name: '生理学', sort_order: 3 },
+      { id: 4, grade: '大一', name: '医学生物化学', sort_order: 4 }
+    ],
+    folders: [
+      { id: 10, name: '运动系统', parent_id: null, doc_type: '历年题', grade: '大一', subject: '系统解剖学', owner_id: 'u1', owner_name: '学长A', sort_order: 90, created_at: '2026-11-01' },
+      { id: 11, name: '骨学', parent_id: 10, doc_type: '历年题', grade: '大一', subject: '系统解剖学', owner_id: 'u1', sort_order: 90 },
+      { id: 12, name: '期末真题合集', parent_id: null, doc_type: '历年题', grade: '大一', subject: '系统解剖学', owner_id: 'u2', owner_name: '学姐B', sort_order: 90 }
+    ],
+    resources: [
+      { id: 1, title: '2023-2024学年 系统解剖学期末试卷', doc_type: '历年题', grade: '大一', subject: '系统解剖学', folder_id: 10, owner_id: 'u1', owner_name: '学长A', file_name: 'a.pdf', file_size: 1258291, status: 'published', created_at: '2026-11-20', description: '含答案，选择题 40 题，问答题 4 题。', tags: '骨学,运动系统,期末' },
+      { id: 2, title: '2022-2023学年 系统解剖学期末试卷（A 卷）', doc_type: '历年题', grade: '大一', subject: '系统解剖学', folder_id: 11, owner_id: 'u1', owner_name: '学长A', file_name: 'b.pdf', file_size: 998211, status: 'published', created_at: '2026-11-18', description: '整理稿，含评分要点。', tags: '神经,期末' },
+      { id: 9, title: '2021-2022学年 系统解剖学期末试卷（B 卷）', doc_type: '历年题', grade: '大一', subject: '系统解剖学', folder_id: null, owner_id: 'u1', owner_name: '学长A', file_name: 'z.pdf', file_size: 2097152, status: 'published', created_at: '2026-11-22', description: '扫描件，含主观题参考答案。', tags: '期末,综合' },
+      { id: 3, title: '系统解剖学 期中小测（教师版）', doc_type: '历年题', grade: '大一', subject: '系统解剖学', folder_id: 12, owner_id: 'u2', owner_name: '学姐B', file_name: 'c.pdf', file_size: 512000, status: 'published', created_at: '2026-11-15', description: '', tags: '' }
+    ],
+    announcements: [], admins: [{ user_id: 'u1' }], profiles: [], site_visits: []
+  };
+  window.WorkBuddyCloud = {
+    createWorkBuddyCloud: function () {
+      function q(table) {
+        var b = {};
+        ['select', 'order', 'eq', 'limit', 'in', 'is', 'single', 'maybeSingle'].forEach(function (k) { b[k] = function () { return b; }; });
+        b.then = function (resolve) {
+          var rows = DATA[table] || [];
+          resolve({ data: JSON.parse(JSON.stringify(rows)), error: null });
+        };
+        return b;
+      }
+      return {
+        auth: {
+          getSession: async function () { return { data: { user: { id: 'u1', email: 'me@example.com', name: '我' } } }; },
+          onAuthStateChange: function () {},
+          signOut: async function () {}
+        },
+        database: { from: q, rpc: async function () { return { data: null, error: null }; } },
+        storage: {
+          download: async function () { return { data: null, error: { message: 'stub' } }; },
+          sharedPath: function (a, b) { return a + '/' + b; },
+          upload: async function () { return { error: null }; }
+        }
+      };
+    }
+  };
+</script>
+<script src="../../app.js?v=20261130i"></script>
+<script>
+  setTimeout(function () {
+    var q = location.search;
+    var m = q.match(/folder=(\d+)/);
+    if (m) {
+      var fc = document.querySelector('[data-action="open-folder"][data-id="' + m[1] + '"]');
+      if (fc) fc.click();
+    }
+    if (q.indexOf('form=1') >= 0) {
+      var nb = document.querySelector('[data-action="new-resource"]');
+      if (nb) nb.click();
+    }
+    if (q.indexOf('menu=1') >= 0) {
+      setTimeout(function () {
+        var b = document.querySelector('.resource-card [data-action="card-menu"]');
+        if (b) b.click();
+      }, 150);
+    }
+  }, 400);
+</script>
+<script>
+  if (location.search.indexOf('debug=1') >= 0) {
+    setTimeout(function () {
+      var vw = window.innerWidth, out = [];
+      Array.prototype.forEach.call(document.querySelectorAll('body *'), function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.width > 0 && r.right > vw + 1) {
+          out.push(el.tagName.toLowerCase() + '.' + (el.className || '') + '#' + (el.id || '') + ':' + Math.round(r.right) + 'w' + Math.round(r.width));
+        }
+      });
+      document.title = 'VW' + vw + ' SW' + document.documentElement.scrollWidth + ' || ' + out.slice(0, 12).join(' ;; ');
+    }, 800);
+  }
+</script>
+</body>
+</html>
