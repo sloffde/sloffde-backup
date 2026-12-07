@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>错题本 · SLOFFDE</title>
+  <link rel="stylesheet" href="styles.css?v=20261207v21" />
+  <link rel="stylesheet" href="quiz.css?v=20261207v21" />
+  <link rel="stylesheet" href="wrong.css?v=20261207v21" />
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <script src="config.js?v=20261207v21"></script>
+  <script src="ai-client.js?v=20261207v21"></script>
+  <script src="auth.js?v=20261207v21"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" data-share-link="./" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="./" data-share-link="./" style="text-decoration:none">首页</a>
+        <a class="nav-link" href="./#papers" data-share-link="./#papers" style="text-decoration:none">历年题</a>
+        <a class="nav-link" href="./#library" data-share-link="./#library" style="text-decoration:none">资料库</a>
+        <a class="nav-link active" href="wrong.html" data-share-link="wrong.html" style="text-decoration:none">错题本</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main id="wrong-app" class="container quiz-container">
+    <div class="loading-block"><div class="spinner"></div><p>正在读取错题…</p></div>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="wrong-store.js?v=20261207v21"></script>
+  <script src="wrong.js?v=20261207v21"></script>
+</body>
+</html>
