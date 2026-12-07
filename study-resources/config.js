@@ -6,7 +6,7 @@ window.APP_PUBLIC_CONFIG = {
   publishableKey: "wbpk_dNZqkNCAbXdS7Matxmc6KX_sHNk5Q0YeCflZkCdAC91B6oOq52qs5a2",
 
   // 版本号：改完任何静态资源后只需要改这一行，再运行 tools/sync-assets.js
-  version: "20261207v21",
+  version: "20261207v22",
 
   // 分享码：全站链接统一从这里取，不要再硬编码
   shareCode: "IRVZDGUFPK",

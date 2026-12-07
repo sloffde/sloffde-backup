@@ -320,7 +320,10 @@
     var a = el.dataset.authAction;
     if (a === 'login') { e.preventDefault(); openLogin(window.AppAuth && window.AppAuth._onLogin); return; }
     if (a === 'signout') { e.preventDefault(); signOut().then(function () { if (window.AppAuth._onChange) window.AppAuth._onChange(null, ''); }); return; }
-    if (a === 'close' || a === 'backdrop') { e.preventDefault(); closeModal(); onSuccess = null; return; }
+    // 只有真正点到遮罩本身才关闭；点弹窗内部（输入框/p/label 等无 action 元素）
+    // 时 closest 会冒泡到 backdrop，必须排除，否则弹窗会"一点击就消失"
+    if (a === 'backdrop') { if (e.target === el) { e.preventDefault(); closeModal(); onSuccess = null; } return; }
+    if (a === 'close') { e.preventDefault(); closeModal(); onSuccess = null; return; }
     if (a === 'tab') { e.preventDefault(); state.tab = el.dataset.tab; renderModal(); return; }
     if (a === 'send-otp') { e.preventDefault(); sendOtp(); return; }
     if (a === 'do-auth') { e.preventDefault(); doAuth(); return; }
