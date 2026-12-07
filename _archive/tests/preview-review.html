@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SLOFFDE · 本科医学生学习资料共享平台</title>
+  <link rel="stylesheet" href="../../study-resources/styles.css">
+  
+  <!-- JSZip 必须在 docx-preview 之前加载，后者依赖前者的全局对象 -->
+  
+  
+  
+  
+  
+  
+  
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" data-action="go" data-view="home">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </button>
+      <button class="nav-toggle" id="nav-toggle" type="button" data-action="toggle-nav" aria-controls="main-nav" aria-expanded="false" aria-label="展开导航菜单">☰</button>
+      <nav class="nav" id="main-nav">
+        <button data-action="go" data-view="home" class="nav-link">首页</button>
+        <button data-action="go" data-view="papers" class="nav-link">历年题</button>
+        <button data-action="go" data-view="notes" class="nav-link">学习笔记</button>
+        <button data-action="go" data-view="library" class="nav-link">资料库</button>
+        <a href="wrong.html?sharecode=IRVZDGUFPK" data-share-link="wrong.html" class="nav-link" id="nav-wrongbook" style="text-decoration:none">错题本</a>
+        <button data-action="toggle-links" class="nav-link nav-links" id="nav-links" aria-expanded="false" aria-controls="links-panel">友情链接<span class="nav-caret">▾</span></button>
+        <button type="button" class="nav-link nav-more-btn" id="nav-more" data-action="pop" data-pop="nav-more-menu" aria-expanded="false" aria-haspopup="true">更多<span class="nav-caret">▾</span></button>
+        <button data-action="go" data-view="admin" class="nav-link staff-only active">管理后台</button>
+      </nav>
+      <div class="user-area" id="user-area"><span class="user-chip badge-admin" title="student@zju.edu.cn">学生会 · student@zju.edu.cn</span><button class="btn btn-sm" data-action="signout">退出</button></div>
+      <div class="topbar-search">
+        <div class="topbar-search-inner">
+          <span class="sic" aria-hidden="true">⌕</span>
+          <input id="global-search" type="search" autocomplete="off" aria-label="全站检索" placeholder="全站检索：标题 / 科目 / 章节 / 知识点…">
+          <button id="global-search-clear" type="button" title="清除搜索" aria-label="清除搜索" style="display: none;">×</button>
+        </div>
+      </div>
+    </div>
+    <div id="links-panel-root"></div>
+  </header>
+
+  <div class="pop-menu" id="nav-more-menu" role="menu" aria-labelledby="nav-more">
+    <button data-action="go" data-view="myfiles" role="menuitem">我的文件（私密）</button>
+    <button data-action="feedback" role="menuitem">反馈建议</button>
+    <button data-action="go" data-view="help" role="menuitem">帮助中心</button>
+  </div>
+
+  <main id="app" class="container"><div class="page-head"><div><h1>管理后台</h1><p>你是学生会成员：可以维护资料与处理审核，用户与访问统计仅管理员可见。</p></div></div><div class="stat-grid"><div class="card stat"><div class="num">1</div><div class="label">资料总数</div><div class="sub">历年题 0 · 笔记 1 · 其他 0</div></div><div class="card stat"><div class="num">1</div><div class="label">科目总数</div><div class="sub">文件夹 0 个</div></div><div class="card stat"><div class="num">1</div><div class="label">待审核贡献</div><div class="sub">共 2 条申请</div></div><div class="card stat"><div class="num">0</div><div class="label">今日访问</div><div class="sub">累计 0 次浏览</div></div></div><div class="tabs"><button class="tab" data-action="admin-tab" data-tab="resources">资料管理<span class="tab-n">1</span></button><button class="tab" data-action="admin-tab" data-tab="folders">文件夹管理</button><button class="tab" data-action="admin-tab" data-tab="subjects">科目管理</button><button class="tab" data-action="admin-tab" data-tab="announcements">公告管理</button><button class="tab" data-action="admin-tab" data-tab="links">友情链接</button><button class="tab" data-action="admin-tab" data-tab="feedback">反馈建议</button><button class="tab active" data-action="admin-tab" data-tab="review">贡献审核<span class="tab-n">1</span></button></div><div class="card panel" style="margin-bottom:16px"><div class="admin-sum" style="margin-bottom:0"><span>待审核 <b>1</b> 条</span><span>已驳回 <b>1</b> 条</span><span class="small muted">通过后文件转入公开资料库，对应的私密题库也会自动公开</span></div></div><div class="card panel"><div class="table-wrap"><table class="data"><thead><tr><th>文件</th><th>上传者</th><th>状态</th><th>操作</th></tr></thead><tbody><tr><td><div class="fb-cell"><strong>生理学 循环系统 笔记</strong><div class="small muted">circulation.md · 18.0 KB</div></div></td><td>u1<div class="small muted">12-04 18:00</div></td><td><span class="share-badge st-pending">审核中</span></td><td><div class="row-actions"><button class="btn btn-sm" data-action="review-preview" data-id="2">预览</button><button class="btn btn-sm btn-primary" data-action="review-approve" data-id="2">通过</button><button class="btn btn-sm btn-danger" data-action="review-reject" data-id="2">驳回</button></div></td></tr><tr><td><div class="fb-cell"><strong>药理学 期中复习</strong><div class="small muted">pharm.pdf · 200.0 KB</div></div></td><td>u1<div class="small muted">12-01 18:00</div></td><td><span class="share-badge st-bad">未通过</span><div class="small muted">文件里有老师姓名，请脱敏后再提交</div></td><td><div class="row-actions"><button class="btn btn-sm" data-action="review-preview" data-id="4">预览</button></div></td></tr></tbody></table></div></div></main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  
+  
+
+
+</body></html>

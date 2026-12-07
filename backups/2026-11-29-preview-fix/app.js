@@ -1,0 +1,925 @@
+(function () {
+  'use strict';
+
+  var appRoot = document.getElementById('app');
+  var modalRoot = document.getElementById('modal-root');
+  var toastRoot = document.getElementById('toast-root');
+
+  if (!window.WorkBuddyCloud || !window.APP_PUBLIC_CONFIG) {
+    appRoot.innerHTML = '<div class="empty"><div class="big">!</div><h3>组件加载失败</h3><p>请检查网络后刷新页面。</p></div>';
+    return;
+  }
+
+  var cfg = window.APP_PUBLIC_CONFIG;
+  var cloud = WorkBuddyCloud.createWorkBuddyCloud({
+    endpoint: cfg.endpoint,
+    oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
+    publishableKey: cfg.publishableKey
+  });
+
+  var GRADES = ['大一', '大二', '大三', '通用'];
+  var DOC_TYPES = ['历年题', '学习笔记', '其他资料'];
+
+  var state = {
+    session: null,
+    isAdmin: false,
+    view: 'home',
+    adminTab: 'resources',
+    resources: [],
+    subjects: [],
+    announcements: [],
+    grade: '全部',
+    subject: '全部',
+    keyword: '',
+    quiz: null,
+    previewText: ''
+  };
+
+  var EXTS = {
+    pdf: ['pdf'], word: ['doc', 'docx'], excel: ['xls', 'xlsx', 'csv'],
+    ppt: ['ppt', 'pptx'], zip: ['zip', 'rar', '7z'], image: ['jpg', 'jpeg', 'png', 'gif', 'webp']
+  };
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function getExt(name) {
+    var parts = String(name || '').split('.');
+    return parts.length > 1 ? parts.pop().toLowerCase() : '';
+  }
+
+  function kindOf(name) {
+    var e = getExt(name);
+    for (var k in EXTS) if (EXTS[k].indexOf(e) >= 0) return k;
+    return 'other';
+  }
+
+  function badgeHtml(name) {
+    var kind = kindOf(name);
+    var label = { pdf: 'PDF', word: 'WORD', excel: 'EXCEL', ppt: 'PPT', zip: 'ZIP', image: 'IMG', other: (getExt(name) || 'FILE').toUpperCase() }[kind];
+    return '<div class="file-badge badge-' + kind + '">' + esc(label.slice(0, 6)) + '</div>';
+  }
+
+  function formatSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function formatDate(value) {
+    if (!value) return '';
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return String(value).slice(0, 10);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function guessMime(name) {
+    var e = getExt(name);
+    return ({
+      pdf: 'application/pdf', doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      csv: 'text/csv', ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      zip: 'application/zip', txt: 'text/plain', md: 'text/markdown'
+    })[e] || 'application/octet-stream';
+  }
+
+  function toast(message, type) {
+    var el = document.createElement('div');
+    el.className = 'toast' + (type ? ' ' + type : '');
+    el.textContent = message;
+    toastRoot.appendChild(el);
+    setTimeout(function () { el.remove(); }, 4000);
+  }
+
+  function showModal(html, wide) {
+    modalRoot.innerHTML = '<div class="modal-backdrop" data-action="backdrop"><div class="modal' + (wide ? ' modal-wide' : '') + '">' + html + '</div></div>';
+  }
+
+  function closeModal() {
+    state.objectUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    state.objectUrls = [];
+    state.quiz = null;
+    modalRoot.innerHTML = '';
+  }
+
+  state.objectUrls = [];
+
+  function modalHead(title) {
+    return '<div class="modal-head"><h2>' + esc(title) + '</h2><button class="modal-close" data-action="close-modal" aria-label="关闭">×</button></div>';
+  }
+
+  function errMessage(error, fallback) {
+    return (error && (error.message || error.detail)) || fallback || '操作失败，请重试';
+  }
+
+  // ---------- 数据加载 ----------
+
+  async function loadSubjects() {
+    var r = await cloud.database.from('subjects').select('id, grade, name, sort_order').order('grade', { ascending: true }).order('sort_order', { ascending: true });
+    if (r.error) { toast('科目加载失败：' + errMessage(r.error), 'err'); state.subjects = []; }
+    else state.subjects = r.data || [];
+  }
+
+  async function loadResources() {
+    var r = await cloud.database.from('resources').select('*').order('created_at', { ascending: false });
+    if (r.error) { toast('资料加载失败：' + errMessage(r.error), 'err'); state.resources = []; }
+    else state.resources = r.data || [];
+  }
+
+  async function loadAnnouncements() {
+    var r = await cloud.database.from('announcements').select('*').order('created_at', { ascending: false });
+    if (r.error) state.announcements = [];
+    else state.announcements = r.data || [];
+  }
+
+  async function resolveAdmin() {
+    state.isAdmin = false;
+    if (!state.session) return;
+    var r = await cloud.database.from('admins').select('user_id');
+    if (r.error) { toast('权限检查失败：' + errMessage(r.error), 'err'); return; }
+    var rows = r.data || [];
+    if (rows.length === 0) {
+      var ins = await cloud.database.from('admins').insert({ email: state.session.user.email || null });
+      if (!ins.error) rows = [{ user_id: state.session.user.id }];
+      else toast('管理员初始化失败：' + errMessage(ins.error), 'err');
+    }
+    state.isAdmin = rows.some(function (x) { return x.user_id === state.session.user.id; });
+  }
+
+  async function reloadAll() {
+    await loadSubjects();
+    await loadResources();
+    await loadAnnouncements();
+    await resolveAdmin();
+    render();
+  }
+
+  // ---------- 登录 ----------
+
+  function openLogin() {
+    showModal(
+      modalHead('登录 / 注册') +
+      '<div class="modal-body">' +
+        '<p class="small muted" style="margin-top:0">输入邮箱获取验证码即可登录，无需记密码。第一次登录自动注册；第一个登录的人自动成为管理员。</p>' +
+        '<div class="form-field"><label for="otp-email">邮箱地址</label><input id="otp-email" type="email" placeholder="例如：name@example.com" autocomplete="email" /></div>' +
+        '<div style="margin:12px 0"><button class="btn" data-action="send-otp" id="send-otp-btn">获取验证码</button></div>' +
+        '<div class="form-field"><label for="otp-code">验证码</label><input id="otp-code" inputmode="numeric" placeholder="请输入邮件中的验证码" autocomplete="one-time-code" /></div>' +
+        '<div class="error-text" id="otp-error"></div>' +
+        '<div class="small muted" id="otp-hint">收不到请检查垃圾邮件后重新获取。</div>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn btn-primary" data-action="do-login">登录 / 注册</button></div>'
+    );
+  }
+
+  async function sendOtp() {
+    var email = ((document.getElementById('otp-email') || {}).value || '').trim();
+    var errorEl = document.getElementById('otp-error');
+    var btn = document.getElementById('send-otp-btn');
+    if (errorEl) errorEl.textContent = '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (errorEl) errorEl.textContent = '请先填写正确的邮箱地址';
+      return;
+    }
+    if (btn) btn.disabled = true;
+    var r = await cloud.auth.sendOtp({ email: email });
+    if (r.error) {
+      if (errorEl) errorEl.textContent = errMessage(r.error, '验证码发送失败');
+      if (btn) btn.disabled = false;
+      return;
+    }
+    state.pendingOtp = { email: email, verificationId: r.data.verificationId, isExistingUser: !!r.data.isExistingUser };
+    if (btn) btn.textContent = '重新获取（60秒）';
+    var hint = document.getElementById('otp-hint');
+    if (hint) hint.textContent = '验证码已发送到 ' + email + '，请查收邮件后填写。';
+    var left = 60;
+    var timer = setInterval(function () {
+      left -= 1;
+      if (!btn || !document.body.contains(btn)) { clearInterval(timer); return; }
+      if (left <= 0) { clearInterval(timer); btn.disabled = false; btn.textContent = '重新获取'; }
+      else btn.textContent = '重新获取（' + left + '秒）';
+    }, 1000);
+    toast('验证码已发送', 'ok');
+  }
+
+  async function doLogin() {
+    var code = ((document.getElementById('otp-code') || {}).value || '').trim();
+    var errorEl = document.getElementById('otp-error');
+    if (errorEl) errorEl.textContent = '';
+    if (!state.pendingOtp) { if (errorEl) errorEl.textContent = '请先点击“获取验证码”'; return; }
+    if (!code) { if (errorEl) errorEl.textContent = '请填写验证码'; return; }
+    var r = await cloud.auth.verifyOtp({
+      email: state.pendingOtp.email,
+      verificationId: state.pendingOtp.verificationId,
+      isExistingUser: state.pendingOtp.isExistingUser,
+      token: code
+    });
+    if (r.error || !r.data) {
+      if (errorEl) errorEl.textContent = errMessage(r.error, '验证码错误或已过期');
+      return;
+    }
+    state.session = r.data;
+    state.pendingOtp = null;
+    closeModal();
+    await reloadAll();
+    toast('登录成功', 'ok');
+  }
+
+  async function signOut() {
+    try { await cloud.auth.signOut(); } catch (e) {}
+    state.session = null;
+    state.isAdmin = false;
+    if (state.view === 'admin') state.view = 'home';
+    await loadResources();
+    await loadAnnouncements();
+    render();
+    toast('已退出登录');
+  }
+
+  // ---------- 页面渲染 ----------
+
+  function renderUserArea() {
+    var u = state.session && state.session.user;
+    if (!u) return '<button class="btn btn-primary btn-sm" data-action="login">登录 / 注册</button>';
+    var label = u.name || u.email || u.phone || '已登录用户';
+    return '<span class="user-chip' + (state.isAdmin ? ' badge-admin' : '') + '">' + esc(state.isAdmin ? '管理员 · ' + label : label) + '</span>' +
+      '<button class="btn btn-sm" data-action="signout">退出</button>';
+  }
+
+  function render() {
+    if (state.view === 'admin' && !state.isAdmin) state.view = 'home';
+    document.getElementById('user-area').innerHTML = renderUserArea();
+    document.querySelectorAll('.nav-link').forEach(function (el) {
+      el.classList.toggle('active', el.dataset.view === state.view);
+    });
+    document.querySelectorAll('.admin-only').forEach(function (el) {
+      el.style.display = state.isAdmin ? '' : 'none';
+    });
+    var html = '';
+    if (state.view === 'home') html = renderHome();
+    else if (state.view === 'papers') html = renderCollection('历年题', '历年题', '按年级与科目查找试卷，支持交互式刷题。');
+    else if (state.view === 'notes') html = renderCollection('学习笔记', '学习笔记', '按年级与科目浏览笔记，支持 Markdown 全文呈现。');
+    else if (state.view === 'library') html = renderCollection(null, '资料库', '查看平台收录的全部学习资料。');
+    else if (state.view === 'guide') html = renderGuide();
+    else if (state.view === 'disclaimer') html = renderDisclaimer();
+    else if (state.view === 'manual') html = renderManualPage();
+    else if (state.view === 'admin') html = renderAdmin();
+    appRoot.innerHTML = html;
+  }
+
+  function renderHome() {
+    return '<section class="hero">' +
+      '<div class="hero-logo">SLO<span>FFDE</span></div>' +
+      '<div class="hero-sub">本科医学生学习资料共享平台</div>' +
+      '<div class="hero-org">医学院学生会学术实践部</div>' +
+      '<div class="hero-cards">' +
+        '<button class="hero-card" data-action="go" data-view="papers"><div class="t">历年题</div><div class="d">交互式选择题 / 问答卡刷题</div></button>' +
+        '<button class="hero-card" data-action="go" data-view="notes"><div class="t">学习笔记</div><div class="d">按年级 / 科目 / 章节浏览，全文搜索</div></button>' +
+      '</div>' +
+      '<div class="hero-links">' +
+        '<button data-action="go" data-view="library">资料库</button>' +
+        '<button data-action="go" data-view="guide">贡献指南</button>' +
+        '<button data-action="go" data-view="disclaimer">医学免责声明</button>' +
+        '<button data-action="go" data-view="manual">操作手册</button>' +
+      '</div>' +
+      '<div class="disc">⚠️ 医学免责声明：本站资料由本科生整理，仅供学习交流，<b>不作为临床诊疗依据</b>。内容可能存在错误或过时，请以最新版统编教材与授课为准。使用本站资料产生的任何后果由使用者自负。</div>' +
+      '</section>' +
+      '<div class="site-foot">SLOFFDE 为独立项目 · 历年题内容兼容 Ginkgo 格式（MIT）· 笔记内容兼容 MkDocs 格式（MIT）</div>';
+  }
+
+  function filteredResources(docType) {
+    var kw = state.keyword.trim().toLowerCase();
+    var subjectsForGrade = state.grade === '全部' ? state.subjects : state.subjects.filter(function (s) { return s.grade === state.grade; });
+    if (state.subject !== '全部' && !subjectsForGrade.some(function (s) { return s.name === state.subject; })) state.subject = '全部';
+    return state.resources.filter(function (r) {
+      if (docType && r.doc_type !== docType) return false;
+      if (state.grade !== '全部' && r.grade !== state.grade) return false;
+      if (state.subject !== '全部' && r.subject !== state.subject) return false;
+      if (!kw) return true;
+      return [r.title, r.description, r.tags, r.subject, r.author, r.file_name, r.chapter]
+        .some(function (v) { return String(v || '').toLowerCase().indexOf(kw) >= 0; });
+    });
+  }
+
+  function resourceCardHtml(r, type) {
+    var tags = String(r.tags || '').split(/[,，\s]+/).filter(Boolean).slice(0, 4);
+    var meta = [r.grade, r.subject, r.academic_year, r.semester].filter(Boolean).join(' · ');
+    return '<article class="card resource-card">' +
+      '<div class="card-top">' + badgeHtml(r.file_name) +
+        '<div><h3 class="resource-title">' + esc(r.title) + '</h3>' +
+        '<div class="resource-meta">' + esc(meta || r.doc_type || '未分类') + ' · ' + esc(formatDate(r.created_at)) + ' · ' + esc(formatSize(r.file_size)) + '</div></div>' +
+      '</div>' +
+      '<p class="resource-desc">' + esc(r.description || '暂无简介') + '</p>' +
+      (tags.length ? '<div class="tag-row">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="card-actions">' +
+        '<button class="btn btn-primary btn-sm" data-action="preview" data-id="' + esc(r.id) + '">在线预览</button>' +
+        (getExt(r.file_name) === 'md' ? '<button class="btn btn-amber btn-sm" data-action="quiz" data-id="' + esc(r.id) + '">刷题模式</button>' : '') +
+        '<button class="btn btn-sm" data-action="download" data-id="' + esc(r.id) + '">下载</button>' +
+      '</div>' +
+      '</article>';
+  }
+
+  function renderCollection(docType, title, subtitle) {
+    var gradeChips = ['全部'].concat(GRADES).map(function (g) {
+      return '<button class="chip' + (state.grade === g ? ' active' : '') + '" data-action="grade" data-name="' + esc(g) + '">' + esc(g) + '</button>';
+    }).join('');
+    var pool = state.grade === '全部' ? state.subjects : state.subjects.filter(function (s) { return s.grade === state.grade; });
+    var subjectChips = ['全部'].concat(pool.map(function (s) { return s.name; })).map(function (n) {
+      return '<button class="chip' + (state.subject === n ? ' active' : '') + '" data-action="subject" data-name="' + esc(n) + '">' + esc(n) + '</button>';
+    }).join('');
+    var list = filteredResources(docType);
+    return '<div class="page-head"><div><h1>' + esc(title) + '</h1><p>' + esc(subtitle) + '</p></div></div>' +
+      '<div class="toolbar"><div class="search-box"><span>⌕</span><input id="search-input" type="text" placeholder="搜索标题、科目、作者或标签…" value="' + esc(state.keyword) + '" /></div></div>' +
+      '<div class="chips">' + gradeChips + '</div>' +
+      '<div class="chips">' + subjectChips + '</div>' +
+      (list.length ? '<div class="grid">' + list.map(function (r) { return resourceCardHtml(r, docType); }).join('') + '</div>' :
+        '<div class="card empty"><div class="big">📚</div><h3>没有找到资料</h3><p>试试切换年级/科目，或联系管理员补充资料。</p></div>');
+  }
+
+  function renderGuide() {
+    return '<div class="page-head"><div><h1>贡献指南</h1><p>欢迎为 SLOFFDE 补充历年题与学习笔记。</p></div></div>' +
+      '<div class="card doc-page">' +
+      '<h2>三种贡献方式</h2>' +
+      '<ol><li><b>直接联系管理员</b>：把资料发给管理员，由管理员通过后台上传（适合零基础）。</li>' +
+      '<li><b>自己整理成标准格式</b>：按下面的规范转成 Markdown，再交给管理员上传。</li>' +
+      '<li><b>管理员账号上传</b>：登录后在「管理后台 → 资料管理 → 新增资料」中填写信息并上传。</li></ol>' +
+      '<h2>历年题格式（Ginkgo Markdown）</h2>' +
+      '<pre>---\ntitle: 2023-2024学年 系统解剖学期末\nauthor: 脱敏署名\ndescription: 大一 系统解剖学 2023-2024 学年期末\n---\n\n## mcqs\n\n- 下列哪块骨属于脑颅骨？\n  - 上颌骨\n  - [x] 蝶骨\n\n---\n\n## flashcards\n\n- 简述骨的构造。\n  - 骨由骨质、骨膜、骨髓构成。</pre>' +
+      '<ul><li><code>## mcqs</code> 选择题，正确选项前加 <code>[x]</code>，自动识别单/多选。</li>' +
+      '<li><code>## flashcards</code> 问答卡，一级列表为题干，二级列表为答案。</li>' +
+      '<li>题目之间用 <code>---</code> 分隔；排版报错就“大胆加缩进”。</li></ul>' +
+      '<h2>学习笔记格式（MkDocs 风格）</h2>' +
+      '<p>顶部 front matter 字段：<code>title / grade / subject / chapter / knowledge_points / author / contributor / date / tags / source / license / review_status</code>。</p>' +
+      '<ul><li>正文用标准 Markdown，章节图片放同目录 <code>_images/</code>，引用 <code>![说明](./_images/xxx.png)</code>。</li>' +
+      '<li>笔记默认授权 <b>CC BY-SA 4.0</b>，转载需注明作者并保持同样授权。</li></ul>' +
+      '<div class="note-box"><strong>⚠️ 脱敏要求（必须遵守）</strong>' +
+      '试卷上的出题老师姓名、医院名、考生姓名 / 学号 / 班级一律抹除；笔记原作者真实姓名改为脱敏署名，如「2022 级 学长 A」。</div>' +
+      '<h2>命名规范</h2>' +
+      '<p>历年题：<code>年级/科目/学年-学期-类型.md</code>，例如 <code>大一/系统解剖学/2023-2024-期末.md</code>。</p>' +
+      '<p>学习笔记：<code>年级/科目/章节.md</code>，例如 <code>大一/系统解剖学/运动系统-骨学总论.md</code>。</p>' +
+      '<p>完整说明见顶部「操作手册」。</p>' +
+      '</div>';
+  }
+
+  function renderDisclaimer() {
+    return '<div class="page-head"><div><h1>医学免责声明</h1><p>使用本站资料前请务必阅读。</p></div></div>' +
+      '<div class="card doc-page">' +
+      '<div class="note-box"><strong>⚠️ 免责声明</strong>本站资料由本科生整理，仅供学习交流，不作为临床诊疗依据。内容可能存在错误或过时，请以最新版统编教材与授课为准。使用本站资料产生的任何后果由使用者自负。</div>' +
+      '<h2>版权与授权</h2>' +
+      '<ul><li>历年题版权归原作者与所在学校，本站仅作学习传承整理。</li>' +
+      '<li>学习笔记默认采用 <b>CC BY-SA 4.0</b>（署名-相同方式共享）授权，转载需注明作者并保持同样授权。</li>' +
+      '<li>转载任何第三方资料前须获得授权。</li></ul>' +
+      '<h2>隐私脱敏要求</h2>' +
+      '<ul><li>试卷上的出题老师姓名、医院名、考生姓名 / 学号 / 班级一律抹除。</li>' +
+      '<li>笔记原作者真实姓名改为脱敏署名（如「2022 级 学长 A」）。</li></ul>' +
+      '<h2>工具致谢</h2>' +
+      '<p>本项目内容格式兼容 Ginkgo（MIT License）与 MkDocs Material（MIT License）。SLOFFDE 为独立项目，不复用上述项目的品牌、文案或设计资产。</p>' +
+      '</div>';
+  }
+
+  function renderManualPage() {
+    return '<div class="page-head"><div><h1>操作手册</h1><p>面向零基础用户的完整使用说明。</p></div></div>' +
+      '<div class="card doc-page"><h2>从零开始使用 SLOFFDE</h2>' +
+      '<p>手册涵盖登录、按年级/科目找资料、在线预览 PDF/Word/Excel、Ginkgo 刷题、上传历年题与笔记、脱敏规范和常见问题排查。</p>' +
+      '<p><a class="btn btn-primary" href="manual.html" target="_blank" rel="noopener">打开完整手册</a></p>' +
+      '<ul><li>第一次使用：先登录，首位登录者自动成为管理员。</li>' +
+      '<li>管理员：在后台上传资料，填写年级、科目、资料类型等信息。</li>' +
+      '<li>普通用户：在历年题 / 学习笔记页面筛选、预览、下载和刷题。</li></ul>' +
+      '</div>';
+  }
+
+  function renderAdmin() {
+    var tabs = [['resources', '资料管理'], ['subjects', '科目管理'], ['announcements', '公告管理']].map(function (t) {
+      return '<button class="tab' + (state.adminTab === t[0] ? ' active' : '') + '" data-action="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    var counts = { papers: 0, notes: 0, other: 0 };
+    state.resources.forEach(function (r) {
+      if (r.doc_type === '历年题') counts.papers++;
+      else if (r.doc_type === '学习笔记') counts.notes++;
+      else counts.other++;
+    });
+    var body = state.adminTab === 'resources' ? renderAdminResources() :
+      state.adminTab === 'subjects' ? renderAdminSubjects() : renderAdminAnnouncements();
+    return '<div class="page-head"><div><h1>管理后台</h1><p>维护资料、科目与公告。</p></div></div>' +
+      '<div class="stat-grid">' +
+        '<div class="card stat"><div class="num">' + counts.papers + '</div><div class="label">历年题</div></div>' +
+        '<div class="card stat"><div class="num">' + counts.notes + '</div><div class="label">学习笔记</div></div>' +
+        '<div class="card stat"><div class="num">' + counts.other + '</div><div class="label">其他资料</div></div>' +
+        '<div class="card stat"><div class="num">' + state.subjects.length + '</div><div class="label">科目总数</div></div>' +
+      '</div><div class="tabs">' + tabs + '</div>' + body;
+  }
+
+  function renderAdminResources() {
+    var rows = state.resources.map(function (r) {
+      return '<tr>' +
+        '<td>' + badgeHtml(r.file_name) + '</td>' +
+        '<td><strong>' + esc(r.title) + '</strong><div class="small muted">' + esc(r.grade || '') + ' ' + esc(r.subject || '') + '</div></td>' +
+        '<td>' + esc(r.doc_type || '其他资料') + '</td>' +
+        '<td>' + esc(r.file_name) + '<div class="small muted">' + esc(formatSize(r.file_size)) + '</div></td>' +
+        '<td>' + esc(r.status === 'draft' ? '草稿' : '公开') + '</td>' +
+        '<td><div class="row-actions">' +
+          '<button class="btn btn-sm" data-action="preview" data-id="' + esc(r.id) + '">预览</button>' +
+          '<button class="btn btn-sm" data-action="edit-resource" data-id="' + esc(r.id) + '">编辑</button>' +
+          '<button class="btn btn-sm btn-danger" data-action="delete-resource" data-id="' + esc(r.id) + '">删除</button>' +
+        '</div></td></tr>';
+    }).join('');
+    return '<div class="card panel"><div class="page-head" style="margin-bottom:14px"><div></div><button class="btn btn-primary" data-action="new-resource">+ 新增资料</button></div>' +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>类型</th><th>标题</th><th>资料类型</th><th>文件</th><th>状态</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
+        '<div class="empty"><div class="big">📁</div><h3>还没有资料</h3><p>点击“新增资料”上传第一份文件。</p></div>') + '</div>';
+  }
+
+  function renderAdminSubjects() {
+    var rows = state.subjects.map(function (s) {
+      return '<tr><td>' + esc(s.grade) + '</td><td>' + esc(s.name) + '</td><td>' + s.sort_order + '</td><td>' +
+        '<button class="btn btn-sm btn-danger" data-action="delete-subject" data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '" data-grade="' + esc(s.grade) + '">删除</button>' +
+        '</td></tr>';
+    }).join('');
+    return '<div class="card panel">' +
+      '<form data-form="subject-add" class="toolbar" style="margin-bottom:16px">' +
+        '<select name="grade" style="max-width:120px">' + GRADES.map(function (g) { return '<option value="' + g + '">' + g + '</option>'; }).join('') + '</select>' +
+        '<input type="text" name="name" placeholder="输入科目名称，例如：生物化学" required style="max-width:260px" />' +
+        '<button class="btn btn-primary" type="submit">添加科目</button>' +
+      '</form>' +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>年级</th><th>科目名称</th><th>排序</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted">暂无科目。</p>') +
+      '</div>';
+  }
+
+  function renderAdminAnnouncements() {
+    var rows = state.announcements.map(function (a) {
+      return '<tr><td>' + esc(a.title) + '</td><td>' + esc(formatDate(a.created_at)) + '</td><td><div class="row-actions">' +
+        '<button class="btn btn-sm" data-action="edit-announcement" data-id="' + esc(a.id) + '">编辑</button>' +
+        '<button class="btn btn-sm btn-danger" data-action="delete-announcement" data-id="' + esc(a.id) + '">删除</button>' +
+        '</div></td></tr>';
+    }).join('');
+    return '<div class="card panel"><div class="page-head" style="margin-bottom:14px"><div></div><button class="btn btn-primary" data-action="new-announcement">+ 发布公告</button></div>' +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>标题</th><th>发布时间</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted">暂无公告。</p>') + '</div>';
+  }
+
+  // ---------- 表单 ----------
+
+  function openResourceForm(id) {
+    var item = id ? state.resources.find(function (r) { return String(r.id) === String(id); }) : null;
+    function opts(values, current) {
+      return values.map(function (v) { return '<option value="' + esc(v) + '"' + (current === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('');
+    }
+    var subjectOpts = state.subjects.map(function (s) {
+      return '<option value="' + esc(s.name) + '"' + (item && item.subject === s.name ? ' selected' : '') + '>' + esc(s.grade + ' · ' + s.name) + '</option>';
+    }).join('');
+    showModal(
+      modalHead(item ? '编辑资料' : '新增资料') +
+      '<form data-form="resource" data-id="' + esc(item ? item.id : '') + '">' +
+        '<div class="modal-body"><div class="form-grid">' +
+          '<div class="form-field full"><label>资料标题 *</label><input type="text" name="title" required value="' + esc(item ? item.title : '') + '" placeholder="例如：2023-2024学年 系统解剖学期末" /></div>' +
+          '<div class="form-field"><label>资料类型</label><select name="doc_type">' + opts(DOC_TYPES, item ? item.doc_type : '历年题') + '</select></div>' +
+          '<div class="form-field"><label>年级</label><select name="grade">' + opts(GRADES, item ? item.grade : '大一') + '</select></div>' +
+          '<div class="form-field"><label>科目</label><select name="subject"><option value="">未指定</option>' + subjectOpts + '</select></div>' +
+          '<div class="form-field"><label>学年</label><input type="text" name="academic_year" value="' + esc(item ? item.academic_year : '') + '" placeholder="例如：2023-2024" /></div>' +
+          '<div class="form-field"><label>学期 / 类型</label><input type="text" name="semester" value="' + esc(item ? item.semester : '') + '" placeholder="例如：期末 / 秋 / 春" /></div>' +
+          '<div class="form-field"><label>章节</label><input type="text" name="chapter" value="' + esc(item ? item.chapter : '') + '" placeholder="例如：运动系统" /></div>' +
+          '<div class="form-field"><label>作者（脱敏署名）</label><input type="text" name="author" value="' + esc(item ? item.author : '') + '" placeholder="例如：2022级 学长A" /></div>' +
+          '<div class="form-field"><label>来源</label><input type="text" name="source" value="' + esc(item ? item.source : '') + '" placeholder="资料来源说明" /></div>' +
+          '<div class="form-field"><label>授权</label><select name="license">' + opts(['CC BY-SA 4.0', '版权归原作者', '其他'], item ? item.license : 'CC BY-SA 4.0') + '</select></div>' +
+          '<div class="form-field"><label>可见状态</label><select name="status"><option value="published"' + (!item || item.status === 'published' ? ' selected' : '') + '>公开可见</option><option value="draft"' + (item && item.status === 'draft' ? ' selected' : '') + '>草稿（仅管理员可见）</option></select></div>' +
+          '<div class="form-field"><label>审核状态</label><select name="review_status">' + opts(['草稿', '待审核', '已审核'], item ? item.review_status : '草稿') + '</select></div>' +
+          '<div class="form-field full"><label>简介</label><textarea name="description" placeholder="简单介绍资料内容">' + esc(item ? item.description : '') + '</textarea></div>' +
+          '<div class="form-field full"><label>标签 / 知识点</label><input type="text" name="tags" value="' + esc(item ? item.tags : '') + '" placeholder="用逗号分隔，例如：骨学,运动系统,期末" /></div>' +
+          '<div class="form-field full"><label>文件 ' + (item ? '（不选则保留原文件）' : '*') + '</label>' +
+            '<input class="file-input" type="file" name="file" ' + (item ? '' : 'required') + ' accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.zip,.rar,.7z,.txt,.md,.jpg,.jpeg,.png,.gif,.webp" />' +
+            '<div class="hint">' + (item ? '当前文件：' + esc(item.file_name) : '支持 PDF / Word / Excel / Markdown / 压缩包 / 图片等') + '</div></div>' +
+        '</div><div class="error-text" id="form-error"></div></div>' +
+        '<div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">保存</button></div>' +
+      '</form>'
+    );
+  }
+
+  function openAnnouncementForm(id) {
+    var item = id ? state.announcements.find(function (a) { return String(a.id) === String(id); }) : null;
+    showModal(
+      modalHead(item ? '编辑公告' : '发布公告') +
+      '<form data-form="announcement" data-id="' + esc(item ? item.id : '') + '"><div class="modal-body">' +
+        '<div class="form-field" style="margin-bottom:14px"><label>标题 *</label><input type="text" name="title" required value="' + esc(item ? item.title : '') + '" /></div>' +
+        '<div class="form-field" style="margin-bottom:14px"><label>内容 *</label><textarea name="content" required style="min-height:140px">' + esc(item ? item.content : '') + '</textarea></div>' +
+        '<div class="form-field"><label>相关链接（可选）</label><input type="text" name="link" value="' + esc(item ? item.link : '') + '" placeholder="https://…" /></div>' +
+        '<div class="error-text" id="form-error"></div>' +
+      '</div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">保存</button></div></form>'
+    );
+  }
+
+  async function submitResourceForm(form) {
+    var fd = new FormData(form);
+    var errorEl = document.getElementById('form-error');
+    var id = form.dataset.id;
+    var item = id ? state.resources.find(function (r) { return String(r.id) === String(id); }) : null;
+    var title = String(fd.get('title') || '').trim();
+    if (!title) { errorEl.textContent = '请填写标题'; return; }
+    var fileInput = form.querySelector('input[type="file"]');
+    var file = fileInput && fileInput.files && fileInput.files[0];
+    if (!item && !file) { errorEl.textContent = '请选择要上传的文件'; return; }
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      var path = item ? item.file_path : null;
+      var fileName = item ? item.file_name : file.name;
+      var fileSize = item ? item.file_size : file.size;
+      if (file) {
+        // CloudBase 对象 key 只允许 [0-9a-zA-Z] / ! - _ . , * 和中文。
+        // 为彻底避开空格、全角括号、emoji 等非法字符，存储 key 使用
+        // 「时间戳 + 随机串 + 原扩展名」的纯 ASCII 命名；
+        // 原始文件名仍保存在 file_name 字段，用于列表显示和下载时的文件名。
+        var extMatch = String(file.name).match(/\.([a-zA-Z0-9]{1,12})$/);
+        var ext = extMatch ? '.' + extMatch[1].toLowerCase() : '';
+        var safeName = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) + ext;
+        path = cloud.storage.sharedPath(state.session.user.id, 'resources/' + safeName);
+        var up = await cloud.storage.upload(path, file, { contentType: file.type || guessMime(file.name), upsert: false });
+        if (up.error) throw new Error(errMessage(up.error, '文件上传失败'));
+      }
+      var payload = {
+        title: title,
+        doc_type: String(fd.get('doc_type') || '其他资料'),
+        grade: String(fd.get('grade') || '通用'),
+        subject: String(fd.get('subject') || ''),
+        academic_year: String(fd.get('academic_year') || ''),
+        semester: String(fd.get('semester') || ''),
+        chapter: String(fd.get('chapter') || ''),
+        author: String(fd.get('author') || ''),
+        source: String(fd.get('source') || ''),
+        license: String(fd.get('license') || ''),
+        review_status: String(fd.get('review_status') || '草稿'),
+        status: String(fd.get('status') || 'published'),
+        description: String(fd.get('description') || ''),
+        tags: String(fd.get('tags') || ''),
+        file_name: fileName, file_path: path, file_size: fileSize,
+        file_ext: getExt(fileName), mime_type: guessMime(fileName),
+        updated_at: new Date().toISOString()
+      };
+      var r = item ?
+        await cloud.database.from('resources').update(payload).eq('id', item.id).select() :
+        await cloud.database.from('resources').insert(Object.assign(payload, { owner_name: state.session.user.name || state.session.user.email || '管理员' })).select();
+      if (r.error) throw new Error(errMessage(r.error, '保存失败'));
+      if (!r.data || !r.data.length) throw new Error('保存失败：没有权限或记录不存在');
+      closeModal();
+      await loadResources();
+      render();
+      toast(item ? '资料已更新' : '资料已添加', 'ok');
+    } catch (e) {
+      if (errorEl) errorEl.textContent = e.message || '保存失败';
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function submitAnnouncementForm(form) {
+    var fd = new FormData(form);
+    var errorEl = document.getElementById('form-error');
+    var id = form.dataset.id;
+    var payload = {
+      title: String(fd.get('title') || '').trim(),
+      content: String(fd.get('content') || '').trim(),
+      link: String(fd.get('link') || '').trim()
+    };
+    if (!payload.title || !payload.content) { errorEl.textContent = '请填写标题和内容'; return; }
+    var r = id ? await cloud.database.from('announcements').update(payload).eq('id', id).select() :
+      await cloud.database.from('announcements').insert(Object.assign(payload, { owner_name: state.session.user.name || state.session.user.email || '管理员' })).select();
+    if (r.error || !r.data || !r.data.length) { errorEl.textContent = errMessage(r.error, '保存失败：没有权限或记录不存在'); return; }
+    closeModal();
+    await loadAnnouncements();
+    render();
+    toast('公告已保存', 'ok');
+  }
+
+  // ---------- 预览 / 刷题 / 下载 ----------
+
+  function findResource(id) {
+    return state.resources.find(function (r) { return String(r.id) === String(id); });
+  }
+
+  function stripFrontMatter(text) {
+    return String(text || '').replace(/^\s*---\s*\n[\s\S]*?\n---\s*/, '');
+  }
+
+  function parseQuiz(text) {
+    var lines = stripFrontMatter(text).split(/\r?\n/);
+    var section = '', items = [], cur = null;
+    function flush() {
+      if (cur && cur.q && (cur.type === 'flash' ? cur.answer : cur.options.length)) items.push(cur);
+      cur = null;
+    }
+    lines.forEach(function (line) {
+      var trimmed = line.trim();
+      if (/^##\s+mcqs/i.test(trimmed)) { flush(); section = 'mcq'; return; }
+      if (/^##\s+flashcards/i.test(trimmed)) { flush(); section = 'flash'; return; }
+      if (/^##\s+/.test(trimmed)) { flush(); section = ''; return; }
+      if (trimmed === '---') { flush(); return; }
+      if (!section) return;
+      var indent = line.length - line.replace(/^\s*/, '').length;
+      var m = trimmed.match(/^[-*]\s+([\s\S]*)$/);
+      if (!m) return;
+      var content = m[1];
+      if (section === 'mcq') {
+        if (indent <= 1) {
+          flush();
+          cur = { type: 'mcq', q: content.replace(/^\[[xX ]\]\s*/, ''), options: [], correct: [] };
+        } else {
+          if (!cur) cur = { type: 'mcq', q: '', options: [], correct: [] };
+          var correct = /^\[[xX]\]/.test(content);
+          cur.options.push(content.replace(/^\[[xX]\]\s*/, ''));
+          if (correct) cur.correct.push(cur.options.length - 1);
+        }
+      } else {
+        if (indent <= 1) { flush(); cur = { type: 'flash', q: content, answer: '' }; }
+        else if (cur) cur.answer += (cur.answer ? '\n' : '') + content;
+      }
+    });
+    flush();
+    return items;
+  }
+
+  async function loadBlob(id) {
+    var r = findResource(id);
+    if (!r) throw new Error('资料不存在');
+    var res = await cloud.storage.download(r.file_path);
+    if (res.error || !res.data) throw new Error(errMessage(res.error, '文件读取失败'));
+    return { resource: r, blob: res.data };
+  }
+
+  async function openPreview(id) {
+    if (!state.session) { toast('请先登录后再预览资料', 'err'); openLogin(); return; }
+    showModal(modalHead('在线预览') + '<div class="modal-body"><div class="loading-block"><div class="spinner"></div><p>正在读取文件…</p></div></div>', true);
+    try {
+      var loaded = await loadBlob(id);
+      var r = loaded.resource, blob = loaded.blob;
+      var ext = getExt(r.file_name);
+      var body = '';
+      if (ext === 'pdf') {
+        var url = URL.createObjectURL(blob);
+        state.objectUrls.push(url);
+        body = '<iframe class="pdf-frame" src="' + url + '#toolbar=1&view=FitH"></iframe>';
+      } else if (ext === 'docx') {
+        body = '<div id="docx-view" class="preview-scroll"></div>';
+      } else if (['xls', 'xlsx', 'csv'].indexOf(ext) >= 0) {
+        body = '<div id="sheet-view" class="preview-scroll"></div>';
+      } else if (ext === 'md') {
+        state.previewText = await blob.text();
+        body = '<div id="md-view" class="preview-scroll md-body"></div>';
+      } else if (['txt'].indexOf(ext) >= 0) {
+        body = '<pre id="text-view" class="preview-scroll"></pre>';
+      } else if (EXTS.image.indexOf(ext) >= 0) {
+        var imgUrl = URL.createObjectURL(blob);
+        state.objectUrls.push(imgUrl);
+        body = '<div class="preview-scroll"><img src="' + imgUrl + '" alt="' + esc(r.title) + '" /></div>';
+      } else if (EXTS.zip.indexOf(ext) >= 0) {
+        body = '<div id="zip-view" class="preview-scroll"></div>';
+      } else {
+        body = '<div class="empty"><div class="big">📄</div><h3>该格式暂不支持在线预览</h3><p>请点击右下角“下载文件”后用本地软件打开。</p></div>';
+      }
+      var quizBtn = (ext === 'md' && parseQuiz(state.previewText).length) ?
+        '<button class="btn btn-amber" data-action="quiz-from-preview">开始刷题</button>' : '';
+      showModal(modalHead('在线预览 · ' + r.title) +
+        '<div class="modal-body"><p class="preview-title">' + esc(r.file_name) + ' <span class="muted small">(' + esc(formatSize(r.file_size)) + ')</span></p>' + body + '</div>' +
+        '<div class="modal-foot">' + quizBtn + '<button class="btn" data-action="close-modal">关闭</button><button class="btn btn-primary" data-action="download" data-id="' + esc(r.id) + '">下载文件</button></div>', true);
+
+      var arrayBuffer = null;
+      if (['docx', 'xlsx', 'xls', 'csv'].indexOf(ext) >= 0 || EXTS.zip.indexOf(ext) >= 0) arrayBuffer = await blob.arrayBuffer();
+      if (ext === 'docx') {
+        if (!window.docx || !window.docx.renderAsync) throw new Error('Word 预览组件未加载，请检查网络');
+        await window.docx.renderAsync(arrayBuffer, document.getElementById('docx-view'), null, {});
+      } else if (['xls', 'xlsx', 'csv'].indexOf(ext) >= 0) {
+        if (!window.XLSX) throw new Error('表格预览组件未加载，请检查网络');
+        var wb = window.XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+        var html = window.XLSX.utils.sheet_to_html(wb.Sheets[wb.SheetNames[0]]);
+        var m = html.match(/<table[\s\S]*<\/table>/i);
+        document.getElementById('sheet-view').innerHTML = '<p class="small muted">工作表：' + esc(wb.SheetNames[0]) + '</p>' + (m ? m[0] : html);
+      } else if (ext === 'md') {
+        var raw = stripFrontMatter(state.previewText);
+        var clean = window.DOMPurify ? window.DOMPurify.sanitize(window.marked ? window.marked.parse(raw) : '<pre>' + esc(raw) + '</pre>') : esc(raw);
+        document.getElementById('md-view').innerHTML = clean;
+      } else if (ext === 'txt') {
+        document.getElementById('text-view').textContent = await blob.text();
+      } else if (EXTS.zip.indexOf(ext) >= 0) {
+        if (!window.JSZip) throw new Error('压缩包预览组件未加载，请检查网络');
+        var zip = await window.JSZip.loadAsync(arrayBuffer);
+        var names = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; });
+        document.getElementById('zip-view').innerHTML = '<p class="small muted">压缩包内共 ' + names.length + ' 个文件：</p><ul class="doc-file-list">' +
+          names.slice(0, 300).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+      }
+    } catch (e) {
+      showModal(modalHead('预览失败') + '<div class="modal-body"><div class="empty"><div class="big">!</div><h3>无法预览该文件</h3><p>' + esc(e.message || '未知错误') + '</p></div></div>' +
+        '<div class="modal-foot"><button class="btn" data-action="close-modal">关闭</button></div>', true);
+    }
+  }
+
+  async function openQuiz(id) {
+    if (!state.session) { toast('请先登录后再刷题', 'err'); openLogin(); return; }
+    try {
+      var loaded = await loadBlob(id);
+      if (getExt(loaded.resource.file_name) !== 'md') { toast('该文件不是 Markdown 格式，无法刷题', 'err'); return; }
+      var text = await loaded.blob.text();
+      var items = parseQuiz(text);
+      if (!items.length) { toast('未检测到题目（需包含 ## mcqs 或 ## flashcards）', 'err'); openPreview(id); return; }
+      state.quiz = { title: loaded.resource.title, items: items, index: 0, selected: [], revealed: false, correctCount: 0 };
+      renderQuiz();
+    } catch (e) { toast('刷题加载失败：' + (e.message || '请重试'), 'err'); }
+  }
+
+  function renderQuiz() {
+    var q = state.quiz;
+    if (!q) return;
+    if (q.index >= q.items.length) {
+      showModal(modalHead('刷题完成 · ' + q.title) +
+        '<div class="modal-body"><div class="empty"><div class="big">🎉</div><h3>已完成 ' + q.items.length + ' 题</h3>' +
+        '<p>选择题答对 ' + q.correctCount + ' 题 · 问答卡 ' + (q.items.length - q.items.filter(function (i) { return i.type === 'mcq'; }).length) + ' 张</p></div></div>' +
+        '<div class="modal-foot"><button class="btn" data-action="close-modal">关闭</button><button class="btn btn-primary" data-action="quiz-restart">再练一次</button></div>', true);
+      return;
+    }
+    var item = q.items[q.index];
+    var html = '<div class="quiz-head"><span class="quiz-type">' + (item.type === 'mcq' ? '选择题' : '问答卡') + '</span>' +
+      '<span class="muted small">第 ' + (q.index + 1) + ' / ' + q.items.length + ' 题 · 已答对 ' + q.correctCount + '</span></div>' +
+      '<div class="quiz-q">' + esc(item.q) + '</div>';
+    if (item.type === 'mcq') {
+      html += '<div class="quiz-options">' + item.options.map(function (opt, i) {
+        var cls = 'quiz-opt' + (q.selected.indexOf(i) >= 0 ? ' selected' : '');
+        if (q.revealed) {
+          if (item.correct.indexOf(i) >= 0) cls += ' correct';
+          else if (q.selected.indexOf(i) >= 0) cls += ' wrong';
+        }
+        return '<button class="' + cls + '" data-action="quiz-option" data-i="' + i + '">' + String.fromCharCode(65 + i) + '. ' + esc(opt) + '</button>';
+      }).join('') + '</div>';
+      if (q.revealed) {
+        var right = q.selected.length === item.correct.length && q.selected.every(function (i) { return item.correct.indexOf(i) >= 0; });
+        html += '<div class="quiz-feedback ' + (right ? 'ok' : 'no') + '">' + (right ? '✓ 回答正确' : '✗ 回答错误，正确答案已标绿') + '</div>';
+      }
+    } else {
+      html += q.revealed ? '<div class="quiz-answer">' + esc(item.answer) + '</div>' : '<p class="muted">先自己想一想，再点“显示答案”。</p>';
+    }
+    var buttons = item.type === 'mcq' ?
+      (q.revealed ? '' : '<button class="btn btn-primary" data-action="quiz-submit">提交答案</button>') :
+      (q.revealed ? '' : '<button class="btn btn-primary" data-action="quiz-reveal">显示答案</button>');
+    buttons += '<button class="btn" data-action="quiz-next">' + (q.revealed ? '下一题' : '跳过') + '</button>' +
+      '<button class="btn" data-action="close-modal">关闭</button>';
+    showModal(modalHead('刷题 · ' + q.title) + '<div class="modal-body">' + html + '</div><div class="modal-foot">' + buttons + '</div>', true);
+  }
+
+  async function downloadFile(id) {
+    if (!state.session) { toast('请先登录后再下载资料', 'err'); openLogin(); return; }
+    toast('正在准备下载…');
+    try {
+      var loaded = await loadBlob(id);
+      var url = URL.createObjectURL(loaded.blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = loaded.resource.file_name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    } catch (e) { toast('下载失败：' + (e.message || '请稍后重试'), 'err'); }
+  }
+
+  async function deleteResource(id) {
+    var r = findResource(id);
+    if (!r || !confirm('确定删除资料「' + r.title + '」吗？此操作不可恢复。')) return;
+    var d = await cloud.database.from('resources').delete().eq('id', id).select();
+    if (d.error || !d.data || !d.data.length) { toast('删除失败：' + errMessage(d.error, '没有权限'), 'err'); return; }
+    var rem = await cloud.storage.remove([r.file_path]);
+    if (rem.error) toast('记录已删除，但文件清理失败：' + errMessage(rem.error), 'err');
+    else toast('资料已删除', 'ok');
+    await loadResources();
+    render();
+  }
+
+  // ---------- 事件 ----------
+
+  document.addEventListener('click', async function (e) {
+    var el = e.target.closest('[data-action]');
+    if (!el) return;
+    var action = el.dataset.action;
+    if (action === 'backdrop') { if (e.target === el) closeModal(); return; }
+    if (action === 'close-modal') { closeModal(); return; }
+    if (action === 'go') { state.view = el.dataset.view; state.keyword = ''; state.grade = '全部'; state.subject = '全部'; render(); return; }
+    if (action === 'login') { openLogin(); return; }
+    if (action === 'send-otp') { await sendOtp(); return; }
+    if (action === 'do-login') { await doLogin(); return; }
+    if (action === 'signout') { await signOut(); return; }
+    if (action === 'grade') { state.grade = el.dataset.name; state.subject = '全部'; render(); return; }
+    if (action === 'subject') { state.subject = el.dataset.name; render(); return; }
+    if (action === 'preview') { await openPreview(el.dataset.id); return; }
+    if (action === 'download') { await downloadFile(el.dataset.id); return; }
+    if (action === 'quiz') { await openQuiz(el.dataset.id); return; }
+    if (action === 'quiz-from-preview') {
+      if (state.previewText) {
+        var items = parseQuiz(state.previewText);
+        if (items.length) { state.quiz = { title: '刷题练习', items: items, index: 0, selected: [], revealed: false, correctCount: 0 }; renderQuiz(); }
+      }
+      return;
+    }
+    if (action === 'quiz-option') {
+      var q = state.quiz;
+      if (!q || q.revealed || q.items[q.index].type !== 'mcq') return;
+      var i = Number(el.dataset.i);
+      var pos = q.selected.indexOf(i);
+      if (pos >= 0) q.selected.splice(pos, 1); else q.selected.push(i);
+      renderQuiz();
+      return;
+    }
+    if (action === 'quiz-submit') {
+      var q2 = state.quiz;
+      if (!q2) return;
+      var it = q2.items[q2.index];
+      var right = q2.selected.length === it.correct.length && q2.selected.every(function (i) { return it.correct.indexOf(i) >= 0; });
+      if (right) q2.correctCount++;
+      q2.revealed = true;
+      renderQuiz();
+      return;
+    }
+    if (action === 'quiz-reveal') { if (state.quiz) { state.quiz.revealed = true; renderQuiz(); } return; }
+    if (action === 'quiz-next') {
+      if (state.quiz) {
+        if (!state.quiz.revealed && state.quiz.items[state.quiz.index].type === 'mcq') {
+          var cur = state.quiz.items[state.quiz.index];
+          var ok = state.quiz.selected.length === cur.correct.length && state.quiz.selected.every(function (i) { return cur.correct.indexOf(i) >= 0; });
+          if (ok) state.quiz.correctCount++;
+        }
+        state.quiz.index++;
+        state.quiz.selected = [];
+        state.quiz.revealed = false;
+        renderQuiz();
+      }
+      return;
+    }
+    if (action === 'quiz-restart') {
+      if (state.quiz) {
+        state.quiz.index = 0; state.quiz.selected = []; state.quiz.revealed = false; state.quiz.correctCount = 0;
+        renderQuiz();
+      }
+      return;
+    }
+    if (action === 'admin-tab') { state.adminTab = el.dataset.tab; render(); return; }
+    if (action === 'new-resource') { openResourceForm(null); return; }
+    if (action === 'edit-resource') { openResourceForm(el.dataset.id); return; }
+    if (action === 'delete-resource') { await deleteResource(el.dataset.id); return; }
+    if (action === 'new-announcement') { openAnnouncementForm(null); return; }
+    if (action === 'edit-announcement') { openAnnouncementForm(el.dataset.id); return; }
+    if (action === 'delete-announcement') {
+      if (!confirm('确定删除这条公告吗？')) return;
+      var da = await cloud.database.from('announcements').delete().eq('id', el.dataset.id).select();
+      if (da.error || !da.data || !da.data.length) toast('删除失败：' + errMessage(da.error, '没有权限'), 'err');
+      else { toast('公告已删除', 'ok'); await loadAnnouncements(); render(); }
+      return;
+    }
+    if (action === 'delete-subject') {
+      var used = state.resources.some(function (r) { return r.subject === el.dataset.name && r.grade === el.dataset.grade; });
+      if (used) { toast('该科目下还有资料，请先修改这些资料的科目', 'err'); return; }
+      if (!confirm('确定删除科目「' + el.dataset.name + '」吗？')) return;
+      var ds = await cloud.database.from('subjects').delete().eq('id', el.dataset.id).select();
+      if (ds.error || !ds.data || !ds.data.length) toast('删除失败：' + errMessage(ds.error, '没有权限'), 'err');
+      else { toast('科目已删除', 'ok'); await loadSubjects(); render(); }
+      return;
+    }
+  });
+
+  document.addEventListener('submit', async function (e) {
+    var form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (form.dataset.form === 'resource') await submitResourceForm(form);
+    else if (form.dataset.form === 'announcement') await submitAnnouncementForm(form);
+    else if (form.dataset.form === 'subject-add') {
+      var grade = form.querySelector('[name="grade"]').value;
+      var input = form.querySelector('[name="name"]');
+      var name = input.value.trim();
+      if (!name) return;
+      var r = await cloud.database.from('subjects').insert({ grade: grade, name: name, sort_order: 90 }).select();
+      if (r.error) { toast('添加失败：' + errMessage(r.error), 'err'); return; }
+      input.value = '';
+      toast('科目已添加', 'ok');
+      await loadSubjects();
+      render();
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'search-input') {
+      state.keyword = e.target.value;
+      var grid = appRoot.querySelector('.grid');
+      var empty = appRoot.querySelector('.empty');
+      var docType = state.view === 'papers' ? '历年题' : state.view === 'notes' ? '学习笔记' : null;
+      var list = filteredResources(docType);
+      if (grid) grid.innerHTML = list.map(function (r) { return resourceCardHtml(r, docType); }).join('');
+      if (empty) empty.style.display = list.length ? 'none' : '';
+    }
+  });
+
+  (async function init() {
+    try {
+      var r = await cloud.auth.getSession();
+      state.session = r.data || null;
+      await reloadAll();
+    } catch (e) {
+      appRoot.innerHTML = '<div class="empty"><div class="big">!</div><h3>初始化失败</h3><p>' + esc(e.message || '请刷新页面重试') + '</p></div>';
+    }
+  })();
+})();

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>历年题 · 卡片刷题（原型）</title>
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div class="brand"><span class="brand-mark">S</span> SLOFFDE <span class="proto-tag">原型演示</span></div>
+      <h1>历年题，变成可以刷的卡片</h1>
+      <p>上传 Word / PDF / Markdown，自动识别题目、选项和答案，立刻开始答题。答完立刻判分，并告诉你正确答案。</p>
+    </header>
+
+    <section id="start-panel" class="start-panel">
+      <div class="tab-bar">
+        <button class="tab active" data-tab="demo">① 先看样例效果</button>
+        <button class="tab" data-tab="upload">② 上传自己的文档试试</button>
+      </div>
+
+      <div id="demo-pane" class="pane">
+        <div class="pane-inner">
+          <div>
+            <h3>用真实格式的样例题体验</h3>
+            <p class="muted">内置 5 道系统解剖学示意题（单选 + 多选），和附件里的格式一致。</p>
+          </div>
+          <button class="btn primary" id="btn-demo">开始体验 →</button>
+        </div>
+      </div>
+
+      <div id="upload-pane" class="pane hidden">
+        <div class="drop-zone" id="drop-zone">
+          <div class="drop-icon">📄</div>
+          <h3>把文件拖到这里，或点击选择</h3>
+          <p class="muted">支持 .docx / .pdf / .md / .txt，单个文件建议小于 20MB</p>
+          <input type="file" id="file-input" accept=".docx,.pdf,.md,.txt" hidden />
+        </div>
+        <div id="parse-status" class="parse-status hidden"></div>
+        <div id="parse-report" class="parse-report hidden"></div>
+      </div>
+    </section>
+
+    <section id="review-area" class="review-area hidden">
+      <div class="quiz-top">
+        <div class="quiz-meta"><span class="quiz-title">核对识别结果</span><span id="review-count" class="pill">—</span></div>
+        <button class="btn primary" id="btn-go-quiz">确认无误，开始答题 →</button>
+      </div>
+      <p class="muted" id="review-hint">机器识别难免有误差。请在这里改题干、选项、答案，删掉识别错的题，或手动补题；改完再开始答题。</p>
+      <div id="review-list" class="review-list-edit"></div>
+      <button class="btn add-q" id="btn-add-q">＋ 手动添加一道题</button>
+    </section>
+
+    <section id="quiz-area" class="quiz-area hidden">
+      <div class="quiz-top">
+        <div class="quiz-meta">
+          <span id="quiz-title" class="quiz-title">—</span>
+          <span id="quiz-count" class="pill">—</span>
+        </div>
+        <button class="btn ghost small" id="btn-reset">重新选择</button>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+        <div class="progress-label"><span id="progress-text">第 1 / 1 题</span><span id="score-text">答对 0 题</span></div>
+      </div>
+
+      <div id="card-stack" class="card-stack"></div>
+
+      <div class="quiz-controls">
+        <button class="btn" id="btn-prev">← 上一题</button>
+        <button class="btn primary" id="btn-submit">提交答案</button>
+        <button class="btn" id="btn-next">下一题 →</button>
+      </div>
+      <div class="keyboard-tip">小提示：按 <kbd>1</kbd>–<kbd>4</kbd> 选项，<kbd>Enter</kbd> 提交，<kbd>←</kbd> <kbd>→</kbd> 翻题</div>
+    </section>
+
+    <section id="result-area" class="result-area hidden"></section>
+
+    <footer class="foot">这是效果原型，数据只在你的浏览器里处理，不会上传到任何服务器。</footer>
+  </div>
+
+  <script src="vendor/jszip.min.js"></script>
+  <script src="vendor/pdf.min.js"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>

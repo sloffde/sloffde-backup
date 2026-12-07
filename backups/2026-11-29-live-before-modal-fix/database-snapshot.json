@@ -1,0 +1,58 @@
+{
+  "applicationId": "wbapp_dNZqkNCAbXdS7Matxmc6KX",
+  "capturedAt": "2026-11-29T14:28:34+08:00",
+  "source": "cloud database (read-only export before republish)",
+  "tables": {
+    "admins": [
+      {"created_at": "2026-11-29T14:12:50.653544+08:00", "email": null, "user_id": "2126922248282443776"}
+    ],
+    "categories": [
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 1, "name": "英语", "sort_order": 1},
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 2, "name": "程序设计", "sort_order": 2},
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 3, "name": "高等数学", "sort_order": 3},
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 4, "name": "工程图学", "sort_order": 4},
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 5, "name": "化学", "sort_order": 5},
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 6, "name": "思政类", "sort_order": 6},
+      {"created_at": "2026-11-29T13:07:51.847667+08:00", "id": 7, "name": "其他", "sort_order": 99}
+    ],
+    "subjects": [
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 1, "name": "系统解剖学", "sort_order": 1},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 2, "name": "组织学与胚胎学", "sort_order": 2},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 3, "name": "有机化学", "sort_order": 3},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 4, "name": "大学物理（丙）", "sort_order": 4},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 5, "name": "普通化学实验（甲）", "sort_order": 5},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 6, "name": "高等数学", "sort_order": 6},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 7, "name": "普通化学（甲）", "sort_order": 7},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 8, "name": "思想道德与政治", "sort_order": 8},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 9, "name": "形式与政策", "sort_order": 9},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 10, "name": "大学英语Ⅳ", "sort_order": 10},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 11, "name": "Python程序设计", "sort_order": 11},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 12, "name": "中国近代史纲要", "sort_order": 12},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大一", "id": 13, "name": "大学化学实验（O）", "sort_order": 13},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 14, "name": "神经、精神与运动系统Ⅰ", "sort_order": 1},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 15, "name": "心血管、呼吸、血液与泌尿系统Ⅰ", "sort_order": 2},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 16, "name": "消化与内分泌系统Ⅰ", "sort_order": 3},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 17, "name": "医学免疫学", "sort_order": 4},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 18, "name": "医学统计学", "sort_order": 5},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 19, "name": "病理与药理学基础", "sort_order": 6},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 20, "name": "医学遗传学", "sort_order": 7},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 21, "name": "人体生理学", "sort_order": 8},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 22, "name": "脑与认知", "sort_order": 9},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 23, "name": "医学细胞生物学", "sort_order": 10},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 24, "name": "医学生物化学与分子生物学", "sort_order": 11},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 25, "name": "病理生理学（乙）", "sort_order": 12},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 26, "name": "生理科学实验", "sort_order": 13},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 27, "name": "中医学", "sort_order": 14},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 28, "name": "病原生物学（甲）", "sort_order": 15},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 29, "name": "医学心理学", "sort_order": 16},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大二", "id": 30, "name": "预防医学", "sort_order": 17},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大三", "id": 31, "name": "诊断学（Ⅰ+Ⅱ）", "sort_order": 1},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大三", "id": 32, "name": "口腔科学", "sort_order": 2},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大三", "id": 33, "name": "临床与局部解剖学", "sort_order": 3},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大三", "id": 34, "name": "外科学总论", "sort_order": 4},
+      {"created_at": "2026-11-29T13:20:02.490188+08:00", "grade": "大三", "id": 35, "name": "流行病学与循证医学", "sort_order": 5}
+    ],
+    "resources": [],
+    "announcements": []
+  }
+}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>答题页 · 错题本接入预览</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <link rel="stylesheet" href="assets/quiz.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../index.html" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="preview.html" style="text-decoration:none">错题本</a>
+        <a class="nav-link" href="../../index.html#papers" style="text-decoration:none">← 返回历年题</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main id="quiz-app" class="container quiz-container">
+    <div class="loading-block"><div class="spinner"></div><p>正在加载题目…</p></div>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <script>
+    window.APP_PUBLIC_CONFIG = { endpoint: 'x', oauthRelayBaseUrl: 'y', publishableKey: 'z' };
+    var QUESTIONS = [
+      { stem: '下列哪块骨属于脑颅骨？', options: [{ letter: 'A', text: '上颌骨' }, { letter: 'B', text: '蝶骨' }, { letter: 'C', text: '下颌骨' }, { letter: 'D', text: '颧骨' }], answer: 'B', explain: '脑颅骨共 8 块：额骨、筛骨、蝶骨、枕骨各 1 块，顶骨、颞骨各 2 块。上颌骨、下颌骨、颧骨都属于面颅骨。' },
+      { stem: '膝关节的韧带包括？', options: [{ letter: 'A', text: '前交叉韧带' }, { letter: 'B', text: '后交叉韧带' }, { letter: 'C', text: '腓侧副韧带' }], answer: 'ABC', explain: '三条都属于膝关节韧带。' }
+    ];
+    window.WorkBuddyCloud = {
+      createWorkBuddyCloud: function () {
+        return {
+          auth: { getSession: async function () { return { data: null }; }, onAuthStateChange: function () {}, signOut: async function () {} },
+          database: {
+            from: function (table) {
+              return { select: function () { return { eq: function () {
+                if (table === 'resources') return { data: [{ id: 1, title: '2023-2024学年 系统解剖学期末', file_name: 'a.md', file_path: 'p', doc_type: '历年题', grade: '大一', subject: '系统解剖学' }], error: null };
+                if (table === 'quiz_banks') return { data: [{ id: 11, questions: QUESTIONS }], error: null };
+                return { data: [], error: null };
+              } }; } };
+            }
+          },
+          storage: { download: async function () { return { data: null, error: { message: 'x' } }; }, sharedPath: function (a, b) { return a + '/' + b; }, upload: async function () { return { error: null }; } }
+        };
+      }
+    };
+  </script>
+  <script src="assets/wrong-store.js"></script>
+  <script>
+    // 预置两条错题，让工具栏角标与结果页提示都能看到；?clean=1 则不预置
+    if (location.search.indexOf('clean') < 0) {
+      var wb = window.WrongBook;
+      try { localStorage.removeItem(wb.keyOf('guest')); } catch (e) {}
+      wb.add('guest', QUESTIONS[0], 'A', { resourceId: '9', resourceTitle: '生理学练习' });
+      wb.add('guest', QUESTIONS[1], 'AC', { resourceId: '9', resourceTitle: '生理学练习' });
+    }
+  </script>
+  <script src="assets/quiz.js"></script>
+  <script>
+    // ?auto=wrong 自动答错一题，看反馈里的「已收进错题本」
+    if (location.search.indexOf('auto=wrong') >= 0) {
+      setTimeout(function () {
+        var o = document.querySelector('.qz-opt[data-l="A"]');
+        if (o) o.click();
+        setTimeout(function () {
+          var b = document.querySelector('[data-qaction="submit"]');
+          if (b) b.click();
+        }, 250);
+      }, 500);
+    }
+    // ?auto=right 答对已收录的题，看「连续答对 1/2」提示
+    if (location.search.indexOf('auto=right') >= 0) {
+      setTimeout(function () {
+        var o = document.querySelector('.qz-opt[data-l="B"]');
+        if (o) o.click();
+        setTimeout(function () {
+          var b = document.querySelector('[data-qaction="submit"]');
+          if (b) b.click();
+        }, 250);
+      }, 500);
+    }
+    // ?auto=done 两题都答错，走到结果页看错题汇总条
+    if (location.search.indexOf('auto=done') >= 0) {
+      var step = 0;
+      var timer = setInterval(function () {
+        step++;
+        var o = document.querySelector('.qz-opt[data-l="A"]');
+        if (o && !o.disabled) o.click();
+        var b = document.querySelector('[data-qaction="submit"]:not([disabled])');
+        if (b) b.click();
+        var n = document.querySelector('[data-qaction="next"]');
+        if (n && !document.querySelector('[data-qaction="submit"]:not([disabled])')) n.click();
+        if (step > 12 || document.querySelector('.qz-wb-result')) clearInterval(timer);
+      }, 300);
+    }
+  </script>
+</body>
+</html>

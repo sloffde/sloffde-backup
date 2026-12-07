@@ -1,0 +1,9 @@
+# 依赖与缓存
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# 内部工作目录与工具产物
+.workbuddy/
+.wbapp_*.genie

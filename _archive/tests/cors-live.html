@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>CORS 实测</title>
+  <style>body{font-family:monospace;padding:20px;font-size:14px;line-height:1.7}</style>
+</head>
+<body>
+<div id="out">running…</div>
+<script src="../../study-resources/ai-client.js"></script>
+<script>
+  // 用无效 Key 真实请求一次：如果返回 401（auth_invalid_key）说明浏览器跨域链路通；
+  // 如果返回 network_or_cors 则说明被 CORS 拦截或网络不通。
+  var targets = [
+    { id: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    { id: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+    { id: 'siliconflow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
+    { id: 'dashscope', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+    { id: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' }
+  ];
+  var lines = [];
+  (async function () {
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      AIProvider.save({ mode: 'own', provider: t.id, baseUrl: t.baseUrl, apiKey: 'sk-invalid-cors-test-000', model: t.model });
+      try {
+        await AIProvider.chat({ messages: [{ role: 'user', content: 'ping' }], stream: false });
+        lines.push(t.id + ': UNEXPECTED_OK');
+      } catch (e) {
+        var code = (e && e.error && e.error.code) || 'unknown';
+        lines.push(t.id + ': ' + code + ' | ' + AIProvider.humanError(e));
+      }
+    }
+    document.getElementById('out').textContent = lines.join('\n');
+    document.title = 'DONE';
+  })();
+</script>
+</body>
+</html>

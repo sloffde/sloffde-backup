@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反馈建议弹窗预览 · SLOFFDE v1.5</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../index.html" style="text-decoration:none">
+        <span class="brand-mark">S</span><span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="preview.html" style="text-decoration:none">← 返回</a>
+      </nav>
+      <div class="user-area"><span class="user-chip">访客</span></div>
+    </div>
+  </header>
+  <main id="app" class="container">
+    <div class="page-head"><div><h1>历年题</h1><p>大一 · 系统解剖学</p></div></div>
+    <div class="card panel"><div class="page-head" style="margin-bottom:14px">
+      <div class="small muted">资料由管理员统一上传维护</div>
+      <div class="head-actions"><button class="btn" type="button">反馈建议</button></div>
+    </div></div>
+  </main>
+  <!-- 模拟 app.js openFeedbackForm() 生成的真实 HTML -->
+  <div id="modal-root">
+    <div class="modal-backdrop" data-action="backdrop">
+      <div class="modal">
+        <div class="modal-head"><h2>反馈建议</h2><button class="modal-close" aria-label="关闭">×</button></div>
+        <form data-form="feedback">
+          <div class="modal-body">
+            <p class="small muted" style="margin-top:0">发现 bug、想提功能建议，或指出资料里的错误？欢迎告诉我们。所有人均可提交，仅管理员可见。</p>
+            <div class="form-field" style="margin-bottom:12px"><label>类型</label><select name="category">
+              <option value="建议">建议</option><option value="问题反馈">问题反馈</option>
+              <option value="资料纠错">资料纠错</option><option value="其他">其他</option>
+            </select></div>
+            <div class="form-field" style="margin-bottom:12px"><label>标题 *</label><input type="text" name="title" placeholder="一句话概括" /></div>
+            <div class="form-field" style="margin-bottom:12px"><label>详细内容 *</label><textarea name="content" style="min-height:130px" placeholder="尽量描述具体页面、操作步骤和期望结果"></textarea></div>
+            <div class="form-field" style="margin-bottom:12px"><label>称呼（可选）</label><input type="text" name="user_name" placeholder="不填则记为访客" /></div>
+            <div class="form-field"><label>联系方式（可选）</label><input type="text" name="contact" placeholder="邮箱 / 微信，方便我们回复" /></div>
+          </div>
+          <div class="modal-foot"><button type="button" class="btn">取消</button><button type="submit" class="btn btn-primary">提交反馈</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div id="toast-root" class="toast-root"></div>
+</body>
+</html>

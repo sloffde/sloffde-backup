@@ -1,0 +1,45 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>e2e</title>
+<style>body{font-family:monospace;font-size:13px;padding:16px;white-space:pre-wrap}</style></head>
+<body><div id="out">running…</div>
+<script src="../../study-resources/ai-client.js"></script>
+<script>
+(async function(){
+  var lines = [];
+  var base = 'http://127.0.0.1:8777/v1';
+
+  // 1. 未配置
+  AIProvider.clear();
+  lines.push('未配置 isConfigured=' + AIProvider.isConfigured());
+
+  // 2. 错误 Key
+  AIProvider.save({mode:'own',provider:'custom',baseUrl:base,apiKey:'sk-bad',model:'fake-med'});
+  try { await AIProvider.chat({messages:[{role:'user',content:'hi'}],stream:false}); lines.push('bad key: UNEXPECTED'); }
+  catch(e){ lines.push('bad key -> ' + e.error.code); }
+
+  // 3. 正确 Key + 流式
+  AIProvider.save({mode:'own',provider:'custom',baseUrl:base,apiKey:'sk-good-123',model:'fake-med'});
+  var deltas = 0;
+  var text = await AIProvider.chat({messages:[{role:'user',content:'q'}],stream:true,onDelta:function(){deltas++;}});
+  lines.push('stream chars=' + text.length + ' deltas=' + deltas);
+  lines.push('stream text=' + text);
+  var hit = JSON.parse(text);
+  lines.push('parsed answer=' + hit.answer);
+
+  // 4. 非流式
+  var text2 = await AIProvider.chat({messages:[{role:'user',content:'q'}],stream:false});
+  lines.push('non-stream ok=' + (text2.indexOf('"answer":"B"') >= 0));
+
+  // 5. 模型列表
+  var list = await AIProvider.listModels();
+  lines.push('models=' + list.join(','));
+
+  // 6. 测试连接
+  var t = await AIProvider.test();
+  lines.push('test ok=' + t.ok + ' via=' + t.via + ' msg=' + t.message);
+
+  var u = AIProvider.usage();
+  lines.push('usage calls=' + u.calls + ' prompt=' + u.prompt + ' completion=' + u.completion + ' total=' + u.total);
+
+  document.getElementById('out').textContent = lines.join('\n');
+})().catch(function(e){ document.getElementById('out').textContent = 'ERROR ' + (e && e.message) + '\n' + (e && e.error && e.error.code); });
+</script></body></html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>预览 · AI 接口设置</title>
+  <link rel="stylesheet" href="../../study-resources/styles.css" />
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f4f7fa; }
+    .fake-top { display: flex; align-items: center; gap: 14px; padding: 14px 26px; background: #fff; border-bottom: 1px solid #e6edf4; }
+    .fake-top b { color: #0f3443; }
+    .fake-nav { margin-left: auto; display: flex; gap: 18px; font-size: 13.5px; color: #5b7285; }
+    .fake-wrap { max-width: 980px; margin: 28px auto; padding: 0 24px; }
+    .fake-h { font-size: 22px; font-weight: 800; color: #12324a; margin: 0 0 6px; }
+    .fake-p { color: #667e91; font-size: 13.5px; margin: 0 0 20px; }
+    .fake-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .fake-card { background: #fff; border: 1px solid #e6edf4; border-radius: 12px; padding: 16px; }
+    .fake-card h4 { margin: 0 0 8px; font-size: 14px; color: #12324a; }
+    .fake-card p { margin: 0; font-size: 12.5px; color: #7a8f9f; line-height: 1.6; }
+    .fake-toolbar { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #e6edf4; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; }
+    .fake-toolbar h2 { margin: 0; font-size: 17px; color: #12324a; }
+    .fake-toolbar .sub { font-size: 12.5px; color: #7a8f9f; margin-top: 3px; }
+    .fake-toolbar .acts { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    .fake-btn { border: 1px solid #d5e1ec; background: #fff; border-radius: 8px; padding: 7px 11px; font-size: 12.5px; color: #23415c; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="fake-top">
+    <b>SLOFFDE</b>
+    <div class="fake-nav"><span>首页</span><span>历年题</span><span>学习笔记</span><span>资料库</span><span>错题本</span><span>更多 ▾</span></div>
+  </div>
+  <div class="fake-wrap">
+    <div class="fake-toolbar">
+      <div>
+        <h2>2024 系统解剖学 期末试卷</h2>
+        <div class="sub">大一 · 系统解剖学　·　共 42 题　·　已保存到云端</div>
+      </div>
+      <div class="acts" id="acts"></div>
+    </div>
+    <p class="fake-h">历年题</p>
+    <p class="fake-p">按年级与科目查找试卷，支持交互式刷题；AI 生成答案与解析使用你自己填写的接口额度。</p>
+    <div class="fake-cards">
+      <div class="fake-card"><h4>第一题 · 单选</h4><p>下列关于颅骨的描述，正确的是（　）<br>A. …　B. …　C. …　D. …</p></div>
+      <div class="fake-card"><h4>第二题 · 多选</h4><p>属于脑颅骨的有（　）<br>A. 额骨　B. 下颌骨　C. 顶骨　D. 颧骨</p></div>
+      <div class="fake-card"><h4>第三题 · 问答</h4><p>简述肩关节的组成、结构特点及运动形式。</p></div>
+    </div>
+  </div>
+
+  <script src="../../study-resources/ai-client.js"></script>
+  <script>
+    var q = new URLSearchParams(location.search);
+    if (q.get('empty') === '1') {
+      AIProvider.clear();
+      AIProvider.clearUsage();
+    } else {
+      AIProvider.save({
+        provider: 'deepseek',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-demo-1234567890abcdef',
+        model: 'deepseek-chat', visionModel: '', remember: true
+      });
+      // 造一段会话用量，展示统计面板
+      sessionStorage.setItem('sloffde.ai.usage.v1', JSON.stringify({
+        calls: 7, prompt: 5230, completion: 1480, total: 6710, noUsage: 0, model: 'deepseek-chat'
+      }));
+    }
+
+    // 工具栏中的 AI 状态 pill（与答题页一致）
+    var st = AIProvider.summary();
+    var used = st.tokens ? ' · ' + AIProvider.fmtNum(st.tokens) : '';
+    document.getElementById('acts').innerHTML =
+      '<span class="ai-pill' + (st.model ? ' own' : '') + '">AI · ' + ((st.label || st.text) || '未配置').replace(/</g, '&lt;') + used + '</span>' +
+      '<button class="fake-btn">⚙ AI 接口</button>';
+
+    AIProvider.openSettings();
+    setTimeout(function () {
+      var out = document.querySelector('#ai-test-out');
+      if (out && q.get('test')) {
+        out.textContent = q.get('test') === 'fail'
+          ? '额度不足或请求过于频繁（429），请到服务商后台查看余额'
+          : '接口连通，读取到 46 个模型';
+        out.style.color = q.get('test') === 'fail' ? '#b3261e' : 'var(--teal-700, #0f766e)';
+      }
+    }, 60);
+  </script>
+</body>
+</html>

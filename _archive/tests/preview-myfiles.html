@@ -1,0 +1,61 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SLOFFDE · 本科医学生学习资料共享平台</title>
+  <link rel="stylesheet" href="../../study-resources/styles.css">
+  
+  <!-- JSZip 必须在 docx-preview 之前加载，后者依赖前者的全局对象 -->
+  
+  
+  
+  
+  
+  
+  
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" data-action="go" data-view="home">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </button>
+      <button class="nav-toggle" id="nav-toggle" type="button" data-action="toggle-nav" aria-controls="main-nav" aria-expanded="false" aria-label="展开导航菜单">☰</button>
+      <nav class="nav" id="main-nav">
+        <button data-action="go" data-view="home" class="nav-link">首页</button>
+        <button data-action="go" data-view="papers" class="nav-link">历年题</button>
+        <button data-action="go" data-view="notes" class="nav-link">学习笔记</button>
+        <button data-action="go" data-view="library" class="nav-link">资料库</button>
+        <a href="wrong.html?sharecode=IRVZDGUFPK" data-share-link="wrong.html" class="nav-link" id="nav-wrongbook" style="text-decoration:none">错题本</a>
+        <button data-action="toggle-links" class="nav-link nav-links" id="nav-links" aria-expanded="false" aria-controls="links-panel">友情链接<span class="nav-caret">▾</span></button>
+        <button type="button" class="nav-link nav-more-btn active" id="nav-more" data-action="pop" data-pop="nav-more-menu" aria-expanded="false" aria-haspopup="true">更多<span class="nav-caret">▾</span></button>
+        <button data-action="go" data-view="admin" class="nav-link staff-only">管理后台</button>
+      </nav>
+      <div class="user-area" id="user-area"><span class="user-chip badge-admin" title="student@zju.edu.cn">学生会 · student@zju.edu.cn</span><button class="btn btn-sm" data-action="signout">退出</button></div>
+      <div class="topbar-search">
+        <div class="topbar-search-inner">
+          <span class="sic" aria-hidden="true">⌕</span>
+          <input id="global-search" type="search" autocomplete="off" aria-label="全站检索" placeholder="全站检索：标题 / 科目 / 章节 / 知识点…">
+          <button id="global-search-clear" type="button" title="清除搜索" aria-label="清除搜索" style="display: none;">×</button>
+        </div>
+      </div>
+    </div>
+    <div id="links-panel-root"></div>
+  </header>
+
+  <div class="pop-menu" id="nav-more-menu" role="menu" aria-labelledby="nav-more">
+    <button data-action="go" data-view="myfiles" role="menuitem">我的文件（私密）</button>
+    <button data-action="feedback" role="menuitem">反馈建议</button>
+    <button data-action="go" data-view="help" role="menuitem">帮助中心</button>
+  </div>
+
+  <main id="app" class="container"><div class="page-head"><div><h1>我的文件</h1><p>这里的文件默认只有你自己能看到；点「贡献给所有人」才会进入审核，通过后才会出现在资料库。</p></div><div class="head-actions"><button class="btn btn-primary" data-action="pf-upload">＋ 上传文件</button></div></div><div class="notice-bar">🔒 仅自己可见 · 每人最多 20 个文件 · 单个文件不超过 50 MB。想把资料分享给同学？上传后点「贡献给所有人」，管理员或学生会审核通过后全站可见。</div><div class="filter-bar" style="margin-top:14px"><div class="filter-row"><span class="filter-label">状态</span><div class="filter-chips"><button class="chip active" data-action="myfiles-filter" data-filter="all">全部（4）</button><button class="chip" data-action="myfiles-filter" data-filter="private">私密（1）</button><button class="chip" data-action="myfiles-filter" data-filter="pending">审核中（1）</button><button class="chip" data-action="myfiles-filter" data-filter="approved">已公开（1）</button><button class="chip" data-action="myfiles-filter" data-filter="rejected">未通过（1）</button></div></div></div><div class="pf-list"><article class="pf-card"><div class="pf-top"><strong>2024 秋 系统解剖学 期末真题</strong><span class="share-badge st-private">私密</span></div><div class="pf-meta">大一 · 系统解剖学 · 历年题　·　512.0 KB　·　2026-12-05</div><div class="pf-desc">含答案，已脱敏</div><div class="pf-acts"><button class="btn btn-sm" data-action="pf-preview" data-id="1">预览</button><button class="btn btn-sm" data-action="pf-download" data-id="1">下载</button><button class="btn btn-sm" data-action="pf-quiz" data-id="1">AI 识题</button><button class="btn btn-sm" data-action="pf-rename" data-id="1">重命名</button><button class="btn btn-sm btn-primary" data-action="pf-contribute" data-id="1">贡献给所有人</button><button class="btn btn-sm btn-ghost" data-action="pf-delete" data-id="1">删除</button></div></article><article class="pf-card"><div class="pf-top"><strong>生理学 循环系统 笔记</strong><span class="share-badge st-pending">审核中</span></div><div class="pf-meta">大二 · 生理学 · 学习笔记　·　18.0 KB　·　2026-12-04</div><div class="pf-note">已提交审核，一般 1–3 天出结果，审核期间你仍然可以正常使用。</div><div class="pf-acts"><button class="btn btn-sm" data-action="pf-preview" data-id="2">预览</button><button class="btn btn-sm" data-action="pf-download" data-id="2">下载</button><button class="btn btn-sm" data-action="pf-quiz" data-id="2">AI 识题</button><button class="btn btn-sm" data-action="pf-rename" data-id="2">重命名</button><button class="btn btn-sm btn-ghost" data-action="pf-delete" data-id="2">删除</button></div></article><article class="pf-card"><div class="pf-top"><strong>病理学 肿瘤总论</strong><span class="share-badge st-ok">已公开</span></div><div class="pf-meta">大三 · 病理学 · 学习笔记　·　1.0 MB　·　2026-12-02</div><div class="pf-note ok">已公开到资料库（<button class="pf-link" data-action="pf-open-public" data-id="88">去看看</button>）。</div><div class="pf-acts"><button class="btn btn-sm" data-action="pf-preview" data-id="3">预览</button><button class="btn btn-sm" data-action="pf-download" data-id="3">下载</button><button class="btn btn-sm" data-action="pf-quiz" data-id="3">AI 识题</button><button class="btn btn-sm" data-action="pf-rename" data-id="3">重命名</button><button class="btn btn-sm btn-ghost" data-action="pf-delete" data-id="3">删除</button></div></article><article class="pf-card"><div class="pf-top"><strong>药理学 期中复习</strong><span class="share-badge st-bad">未通过</span></div><div class="pf-meta">大二 · 药理学 · 其他资料　·　200.0 KB　·　2026-12-01</div><div class="pf-note bad">未通过原因：文件里有老师姓名，请脱敏后再提交　修改后可重新提交。</div><div class="pf-acts"><button class="btn btn-sm" data-action="pf-preview" data-id="4">预览</button><button class="btn btn-sm" data-action="pf-download" data-id="4">下载</button><button class="btn btn-sm" data-action="pf-quiz" data-id="4">AI 识题</button><button class="btn btn-sm" data-action="pf-rename" data-id="4">重命名</button><button class="btn btn-sm btn-primary" data-action="pf-contribute" data-id="4">重新提交</button><button class="btn btn-sm btn-ghost" data-action="pf-delete" data-id="4">删除</button></div></article></div></main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  
+  
+
+
+</body></html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>历年题 · 卡片答题 | SLOFFDE</title>
+  <link rel="stylesheet" href="styles.css?v=20261130f" />
+  <link rel="stylesheet" href="quiz.css?v=20261130g" />
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <script src="vendor/jszip.min.js?v=20261130a"></script>
+  <script src="vendor/pdf.min.js?v=20261130a"></script>
+  <script src="config.js?v=20261130a"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./?sharecode=IRVZDGUFPK#papers" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="./?sharecode=IRVZDGUFPK#papers" style="text-decoration:none">← 返回历年题</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main id="quiz-app" class="container quiz-container">
+    <div class="loading-block"><div class="spinner"></div><p>正在加载题目…</p></div>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="quiz.js?v=20261130r"></script>
+</body>
+</html>

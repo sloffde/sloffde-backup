@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLOFFDE · 零基础操作手册</title>
+  <style>
+    :root {
+      --teal-900: #004d40; --teal-800: #00695c; --teal-700: #00897b;
+      --teal-soft: #e0f2f1; --amber: #ffc107; --amber-soft: #fff8e1;
+      --bg: #f4f7f6; --surface: #fff; --border: #dce8e5; --text: #17332f; --muted: #607b76;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size: 15px; line-height: 1.85; }
+    .layout { max-width: 1100px; margin: 0 auto; padding: 28px 20px 70px; display: grid; grid-template-columns: 232px 1fr; gap: 28px; }
+    .side { position: sticky; top: 20px; align-self: start; }
+    .side .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .side h3 { margin: 0 0 10px; font-size: 15px; color: var(--teal-800); }
+    .side a { display: block; color: var(--muted); text-decoration: none; padding: 5px 0; font-size: 13px; }
+    .side a:hover { color: var(--teal-800); }
+    .back { display: inline-block; margin-bottom: 14px; color: var(--teal-800); text-decoration: none; font-weight: 700; font-size: 13px; }
+    main { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 34px 38px; }
+    .hero { background: linear-gradient(135deg,#00695c,#004d40); color: #fff; border-radius: 14px; padding: 24px 26px; margin-bottom: 8px; }
+    .hero .logo { font-size: 30px; font-weight: 800; letter-spacing: 2px; }
+    .hero .logo span { color: var(--amber); }
+    .hero p { margin: 4px 0 0; opacity: .85; font-size: 14px; }
+    h1 { font-size: 26px; margin: 18px 0 8px; }
+    h2 { font-size: 21px; margin: 38px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--teal-soft); }
+    h3 { font-size: 16px; margin: 22px 0 8px; color: var(--teal-800); }
+    p { margin: 10px 0; }
+    ul, ol { padding-left: 24px; margin: 10px 0; }
+    li { margin: 6px 0; }
+    code { background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; font-size: 13px; }
+    pre { background: #f7faf9; border: 1px solid var(--border); border-radius: 9px; padding: 13px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 9px 11px; text-align: left; vertical-align: top; }
+    th { background: #f7faf9; }
+    .lead { color: var(--muted); }
+    .callout { border-radius: 9px; padding: 12px 16px; margin: 16px 0; border-left: 4px solid var(--teal-700); background: var(--teal-soft); }
+    .callout.warn { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.danger { border-left-color: #c62828; background: #ffebee; }
+    .callout strong { display: block; margin-bottom: 3px; }
+    .step { border: 1px solid var(--border); border-left: 4px solid var(--teal-700); border-radius: 9px; padding: 12px 16px; margin: 12px 0; }
+    .step b.tag { display: inline-block; background: var(--teal-800); color: #fff; border-radius: 6px; padding: 0 8px; font-size: 12px; margin-right: 8px; }
+    .kbd { display: inline-block; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: var(--bg); font-size: 12px; }
+    .toc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 18px 0 6px; }
+    .toc a { color: var(--text); text-decoration: none; font-size: 14px; }
+    .toc a:hover { color: var(--teal-800); }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; padding: 16px; } .side { position: static; } main { padding: 24px 20px; } .toc { grid-template-columns: 1fr; } }
+    @media print { body { background: #fff; } .layout { display: block; max-width: none; padding: 0; } .side { display: none; } main { border: 0; padding: 0; } h2 { page-break-after: avoid; } .step, .callout, table, pre { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="side">
+      <a class="back" href="index.html">← 返回 SLOFFDE</a>
+      <div class="card">
+        <h3>手册目录</h3>
+        <a href="#s1">1. 平台结构与概念</a>
+        <a href="#s2">2. 登录与管理员</a>
+        <a href="#s3">3. 查找与浏览资料</a>
+        <a href="#s4">4. 在线预览各类文件</a>
+        <a href="#s5">5. 历年题刷题模式</a>
+        <a href="#s6">6. 管理员上传资料</a>
+        <a href="#s7">7. 历年题格式规范</a>
+        <a href="#s8">8. 学习笔记格式规范</a>
+        <a href="#s9">9. 脱敏与免责声明</a>
+        <a href="#s10">10. 科目与公告管理</a>
+        <a href="#s11">11. 常见问题排查</a>
+        <a href="#s12">12. 名词解释</a>
+      </div>
+    </aside>
+
+    <main>
+      <div class="hero">
+        <div class="logo">SLO<span>FFDE</span></div>
+        <p>本科医学生学习资料共享平台 · 零基础操作手册</p>
+        <p>医学院学生会学术实践部</p>
+      </div>
+      <h1>零基础操作手册</h1>
+      <p class="lead">这份手册假设你从未使用过类似系统。按章节顺序阅读，照着做就能完成全部操作。</p>
+      <div class="toc">
+        <a href="#s1">1. 平台结构与概念</a><a href="#s2">2. 登录与管理员</a>
+        <a href="#s3">3. 查找与浏览资料</a><a href="#s4">4. 在线预览各类文件</a>
+        <a href="#s5">5. 历年题刷题模式</a><a href="#s6">6. 管理员上传资料</a>
+        <a href="#s7">7. 历年题格式规范</a><a href="#s8">8. 学习笔记格式规范</a>
+        <a href="#s9">9. 脱敏与免责声明</a><a href="#s10">10. 科目与公告管理</a>
+        <a href="#s11">11. 常见问题排查</a><a href="#s12">12. 名词解释</a>
+      </div>
+
+      <h2 id="s1">1. 平台结构与概念</h2>
+      <p>SLOFFDE 是本科医学生的学习资料共享平台，资料按「年级 → 科目 → 内容」组织，覆盖大一到大三。</p>
+      <table>
+        <tr><th>入口</th><th>用途</th><th>适合谁</th></tr>
+        <tr><td>历年题</td><td>按年级/科目找试卷，支持交互式选择题和问答卡刷题</td><td所有人</td></tr>
+        <tr><td>学习笔记</td><td>按年级/科目/章节浏览 Markdown 笔记</td><td>所有人</td></tr>
+        <tr><td>资料库</td><td>查看平台收录的全部资料（含其他格式）</td><td>所有人</td></tr>
+        <tr><td>贡献指南 / 免责声明</td><td>了解资料提交规范、脱敏要求和版权声明</td><td>所有人</td></tr>
+        <tr><td>管理后台</td><td>上传、编辑、删除资料，维护科目和公告</td><td>仅管理员</td></tr>
+      </table>
+      <div class="callout warn"><strong>⚠️ 医学免责声明</strong>本站资料由本科生整理，仅供学习交流，不作为临床诊疗依据。内容可能存在错误或过时，请以最新版统编教材与授课为准。</div>
+
+      <h2 id="s2">2. 登录与管理员</h2>
+      <p>平台不用记密码，用「邮箱 + 验证码」登录。第一次登录会自动创建账号。</p>
+      <div class="step"><span class="tag">步骤 1</span>点击右上角「登录 / 注册」。</div>
+      <div class="step"><span class="tag">步骤 2</span>填写常用邮箱，点击「获取验证码」。</div>
+      <div class="step"><span class="tag">步骤 3</span>去邮箱收信，把验证码填入输入框，点「登录 / 注册」。</div>
+      <div class="step"><span class="tag">步骤 4</span>右上角显示邮箱即登录成功；第一个登录的人会自动成为管理员，顶部出现「管理后台」入口。</div>
+      <div class="callout danger"><strong>请尽快用你自己的邮箱完成首次登录</strong>只有第一个登录的账号会自动成为管理员。若已被他人先登录，需要管理员或开发者手动授权。</div>
+
+      <h2 id="s3">3. 查找与浏览资料</h2>
+      <h3>按年级筛选</h3>
+      <p>进入「历年题」「学习笔记」或「资料库」页面后，页面上方是年级按钮：大一 / 大二 / 大三 / 通用。平台按年级分别展示，默认从「大一」开始，点哪个年级就只看哪个年级的资料。</p>
+      <h3>按科目筛选</h3>
+      <p>年级按钮下方是该年级自己的科目按钮，不会混进其他年级的科目（大一 13 个、大二 17 个、大三 5 个）。想看该年级全部科目资料，不选科目即可；点某一科目则只显示该科目的资料。</p>
+      <h3>关键词搜索</h3>
+      <p>搜索框会同时匹配标题、简介、科目、作者、章节和标签。搜索与年级/科目筛选可以叠加使用。</p>
+      <p>每张资料卡片显示文件类型、标题、年级/科目、学年学期、文件大小、简介和标签，并提供「在线预览」「刷题模式」「下载」按钮。</p>
+
+      <h2 id="s4">4. 在线预览各类文件</h2>
+      <table>
+        <tr><th>文件类型</th><th>预览效果</th></tr>
+        <tr><td>PDF (.pdf)</td><td>内置阅读器，支持翻页、缩放</td></tr>
+        <tr><td>Word (.docx)</td><td>直接排版显示；旧版 .doc 需下载后用本地软件打开</td></tr>
+        <tr><td>Excel (.xlsx/.xls/.csv)</td><td>以表格显示第一个工作表</td></tr>
+        <tr><td>Markdown (.md)</td><td>按 MkDocs 风格渲染标题、列表、代码块等</td></tr>
+        <tr><td>图片 / 文本</td><td>直接显示</td></tr>
+        <tr><td>压缩包 (.zip/.rar/.7z)</td><td>列出包内文件清单</td></tr>
+        <tr><td>其他格式</td><td>提示不支持预览，可点击「下载文件」</td></tr>
+      </table>
+      <p>预览窗口右下角始终有「下载文件」按钮。登录后才可以使用预览和下载功能。</p>
+
+      <h2 id="s5">5. 历年题刷题模式</h2>
+      <p>如果一份历年题是标准 Ginkgo Markdown（含 <code>## mcqs</code> 或 <code>## flashcards</code>），卡片上会出现橙色「刷题模式」按钮，预览窗口里也会出现「开始刷题」。</p>
+      <h3>选择题</h3>
+      <ol><li>点击选项可选中，支持多选；再点一次取消。</li>
+      <li>点「提交答案」后，正确选项标绿、错误选择标红，并显示判定结果。</li>
+      <li>点「下一题」继续；不想做的题可以点「跳过」。</li></ol>
+      <h3>问答卡</h3>
+      <ol><li>先自己回想答案。</li><li>点「显示答案」查看解析。</li><li>点「下一题」继续。</li></ol>
+      <p>全部完成后会显示总题数和选择题答对数，可点「再练一次」重新练习。</p>
+
+      <h2 id="s6">6. 管理员上传资料</h2>
+      <div class="step"><span class="tag">步骤 1</span>点击顶部「管理后台」，在统计卡片下选中「资料管理」。</div>
+      <div class="step"><span class="tag">步骤 2</span>点击「+ 新增资料」，弹出填写窗口。</div>
+      <div class="step"><span class="tag">步骤 3</span>按表格填写信息并选择文件。</div>
+      <div class="step"><span class="tag">步骤 4</span>点击「保存」，出现「资料已添加」且列表新增一行即成功。</div>
+      <h3>表单字段说明</h3>
+      <table>
+        <tr><th>字段</th><th>必填</th><th>怎么填</th></tr>
+        <tr><td>资料标题</td><td>是</td><td>例如「2023-2024学年 系统解剖学期末」</td></tr>
+        <tr><td>资料类型</td><td>是</td><td>历年题 / 学习笔记 / 其他资料；决定它出现在哪个栏目</td></tr>
+        <tr><td>年级</td><td>是</td><td>大一 / 大二 / 大三 / 通用</td></tr>
+        <tr><td>科目</td><td>否</td><td>从下拉框选择；可先在「科目管理」中添加</td></tr>
+        <tr><td>学年</td><td>否</td><td>例如「2023-2024」</td></tr>
+        <tr><td>学期 / 类型</td><td>否</td><td>例如「期末」「秋」「春」</td></tr>
+        <tr><td>章节</td><td>否</td><td>笔记所属章节，例如「运动系统」</td></tr>
+        <tr><td>作者</td><td>否</td><td><b>必须脱敏</b>，例如「2022级 学长A」</td></tr>
+        <tr><td>来源</td><td>否</td><td>资料来源说明</td></tr>
+        <tr><td>授权</td><td>否</td><td>默认 CC BY-SA 4.0</td></tr>
+        <tr><td>可见状态</td><td>是</td><td>公开可见 / 草稿（仅管理员可见）</td></tr>
+        <tr><td>审核状态</td><td>否</td><td>草稿 / 待审核 / 已审核</td></tr>
+        <tr><td>简介、标签</td><td>否</td><td>标签用逗号分隔，方便搜索</td></tr>
+        <tr><td>文件</td><td>新增必填</td><td>编辑时可不选，保留原文件</td></tr>
+      </table>
+      <div class="callout"><strong>上传建议</strong>单个文件建议控制在 50 MB 以内；文件名尽量简洁，不要包含特殊符号。</div>
+
+      <h2 id="s7">7. 历年题格式规范（Ginkgo Markdown）</h2>
+      <p>把试卷转成下面的格式，才能使用「刷题模式」。</p>
+      <pre>---
+title: 2023-2024学年 系统解剖学期末
+author: 脱敏署名
+description: 大一 系统解剖学 2023-2024 学年期末
+---
+
+## mcqs
+
+- 下列哪块骨属于脑颅骨？
+  - 上颌骨
+  - [x] 蝶骨
+  - 下鼻甲
+
+---
+
+## flashcards
+
+- 简述骨的构造。
+  - 骨由骨质、骨膜、骨髓构成，含血管、淋巴管与神经。</pre>
+      <ul>
+        <li><code>## mcqs</code>：选择题。题干是一级列表，选项缩进两级；正确选项前加 <code>[x]</code>。系统自动识别单选/多选。</li>
+        <li><code>## flashcards</code>：问答卡。一级列表为题干，二级列表为答案。</li>
+        <li>题目之间用单独一行 <code>---</code> 分隔；排版报错就“大胆加缩进”。</li>
+      </ul>
+      <p>命名规范：<code>年级/科目/学年-学期-类型.md</code>，例如 <code>大一/系统解剖学/2023-2024-期末.md</code>。</p>
+
+      <h2 id="s8">8. 学习笔记格式规范（MkDocs 风格）</h2>
+      <p>笔记使用标准 Markdown，顶部加 front matter：</p>
+      <pre>---
+title: 系统解剖学 · 运动系统 · 骨学总论
+grade: 大一
+subject: 系统解剖学
+chapter: 运动系统
+knowledge_points:
+  - 骨的分类
+  - 骨的构造
+author: 2022级 学长A
+contributor: 待整理人补充
+date: 2026-10-21
+tags:
+  - 骨学
+source: 课堂笔记整理
+license: CC BY-SA 4.0
+review_status: 草稿
+---
+
+# 骨学总论
+
+## 一、骨的分类
+
+骨按形态分为长骨、短骨、扁骨和不规则骨。</pre>
+      <ul>
+        <li>图片放同目录 <code>_images/</code>，引用 <code>![图片说明](./_images/xxx.png)</code>。</li>
+        <li>命名规范：<code>年级/科目/章节.md</code>，例如 <code>大一/系统解剖学/运动系统-骨学总论.md</code>。</li>
+        <li>笔记默认授权 <b>CC BY-SA 4.0</b>，转载需注明作者并保持同样授权。</li>
+      </ul>
+
+      <h2 id="s9">9. 脱敏与免责声明</h2>
+      <div class="callout danger"><strong>⚠️ 必须脱敏</strong>试卷上的出题老师姓名、医院名、考生姓名 / 学号 / 班级一律抹除；笔记原作者真实姓名改为脱敏署名（如「2022 级 学长 A」）。</div>
+      <ul>
+        <li>历年题版权归原作者与所在学校，本站仅作学习传承整理。</li>
+        <li>转载任何第三方资料前须获得授权。</li>
+        <li>所有资料页脚须保留医学准确性声明。</li>
+        <li>本站为独立项目，不复用 Ginkgo / MkDocs Material 的品牌、文案或设计资产。</li>
+      </ul>
+
+      <h2 id="s10">10. 科目与公告管理</h2>
+      <h3>添加科目</h3>
+      <p>管理后台 →「科目管理」→ 选择年级、输入科目名称 → 点「添加科目」。添加后即可在上传资料时选择。</p>
+      <h3>删除科目</h3>
+      <p>如果还有资料使用该科目，需先修改那些资料的科目，才能删除。平台已预置 35 个科目（大一 13、大二 17、大三 5）。</p>
+      <h3>发布公告</h3>
+      <p>管理后台 →「公告管理」→「+ 发布公告」，填写标题和内容（可选链接）并保存。公告在所有页面可见。</p>
+
+      <h2 id="s11">11. 常见问题排查</h2>
+      <table>
+        <tr><th>问题</th><th>原因与解决办法</th></tr>
+        <tr><td>收不到验证码</td><td>检查邮箱是否写错；查看垃圾邮件；等 60 秒后重新获取。</td></tr>
+        <tr><td>验证码错误</td><td>验证码有时效，用最新一封邮件的验证码，输入时不要带空格。</td></tr>
+        <tr><td>看不到「管理后台」</td><td>当前账号不是管理员；只有第一个登录的账号自动成为管理员。</td></tr>
+        <tr><td>找不到某个科目</td><td>先确认年级筛选是否正确；若科目缺失，请管理员在「科目管理」中添加。</td></tr>
+        <tr><td>刷题按钮不出现</td><td>文件必须是 .md，且内容包含 <code>## mcqs</code> 或 <code>## flashcards</code>。</td></tr>
+        <tr><td>选择题判分不对</td><td>确认正确选项用了 <code>[x]</code>（小写 x 也可以）；选项缩进应比题干深。</td></tr>
+        <tr><td>Word / Excel 预览空白</td><td>Word 请另存为 .docx；Excel 请另存为 .xlsx；确认文件未损坏后刷新页面。</td></tr>
+        <tr><td>上传失败</td><td>检查网络；文件建议小于 50 MB；文件名去掉特殊符号后重试。</td></tr>
+        <tr><td>删除科目失败</td><td>该科目下还有资料，先修改那些资料的科目。</td></tr>
+      </table>
+
+      <h2 id="s12">12. 名词解释</h2>
+      <table>
+        <tr><th>名词</th><th>通俗解释</th></tr>
+        <tr><td>年级 / 科目</td><td>资料的两级分类，例如「大一 / 系统解剖学」</td></tr>
+        <tr><td>front matter</td><td>Markdown 文件顶部用 <code>---</code> 包住的元数据区</td></tr>
+        <tr><td>Markdown</td><td>一种轻量排版格式，纯文本但能生成标题、列表等</td></tr>
+        <tr><td>Ginkgo 格式</td><td>历年题的 Markdown 规范，支持选择题和问答卡</td></tr>
+        <tr><td>MkDocs 格式</td><td>笔记的 Markdown 规范，支持章节、图片和全文搜索</td></tr>
+        <tr><td>脱敏</td><td>抹去真实姓名、学号、医院名等个人信息</td></tr>
+        <tr><td>CC BY-SA 4.0</td><td>署名-相同方式共享授权：转载需署名并以同样方式共享</td></tr>
+        <tr><td>草稿</td><td>保存了但普通用户看不到的状态</td></tr>
+      </table>
+
+      <footer>SLOFFDE 零基础操作手册 · 资料由本科生整理，仅供学习交流，不作为临床诊疗依据。</footer>
+    </main>
+  </div>
+</body>
+</html>

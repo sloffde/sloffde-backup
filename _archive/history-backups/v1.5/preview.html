@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>v1.5 预览 · SLOFFDE</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <link rel="stylesheet" href="assets/quiz.css" />
+  <link rel="stylesheet" href="assets/wrong.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../../index.html" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="../../index.html" style="text-decoration:none">← 返回资料页</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+  <main id="app" class="container">
+    <div class="loading-block"><div class="spinner"></div><p>正在加载预览…</p></div>
+  </main>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <script src="assets/wrong-store.js"></script>
+  <script>
+    window.APP_PUBLIC_CONFIG = { endpoint: 'x', oauthRelayBaseUrl: 'y', publishableKey: 'z' };
+    var IS_ADMIN = location.search.indexOf('admin') >= 0;
+    var RESOURCES = [
+      { id: 1, title: '2023-2024学年 系统解剖学期末', file_name: ' anatomy.pdf', file_size: 2048000, doc_type: '历年题', grade: '大一', subject: '系统解剖学', owner_id: 'u1', owner_name: '管理员', status: 'published', created_at: new Date().toISOString(), tags: '骨学,运动系统', description: '期末真题' },
+      { id: 2, title: '生理学 循环系统笔记', file_name: 'cardio.md', file_size: 8192, doc_type: '学习笔记', grade: '大一', subject: '生理学', owner_id: 'u1', owner_name: '管理员', status: 'published', created_at: new Date().toISOString(), tags: '心血管', description: '循环系统知识梳理' }
+    ];
+    var FEEDBACKS = [
+      { id: 1, title: '建议增加生化题库', category: '建议', content: '希望能补充大一生物化学的期末题库，最近复习找不到题目。', user_name: '同学A', contact: 'a@example.com', status: '待处理', created_at: new Date().toISOString() },
+      { id: 2, title: '系统解剖学题库第3题答案疑似有误', category: '资料纠错', content: '第3题问“下列哪块骨属于脑颅骨”，标准答案应该是蝶骨，题库里标的是上颌骨。', user_name: '匿名同学', status: '待处理', created_at: new Date(Date.now()-86400000).toISOString(), reply: '' },
+      { id: 3, title: '下载按钮偶尔没反应', category: '问题反馈', content: '在手机上点下载，有时候没有任何提示。', user_name: '访客', status: '已处理', created_at: new Date(Date.now()-172800000).toISOString(), reply: '已修复，请刷新页面重试。' }
+    ];
+    var STORE = { resources: RESOURCES.slice(), folders: [], subjects: [], announcements: [], friend_links: [], admins: [], profiles: [], site_visits: [], feedbacks: FEEDBACKS.slice() };
+    function makeQuery(table) {
+      var q = {
+        eq: function () { return Promise.resolve({ data: [], error: null }); },
+        order: function () { return q; },
+        select: function () {
+          var result = Promise.resolve({ data: STORE[table] || [], error: null });
+          result.order = function () { return result; };
+          return result;
+        },
+        insert: function (row) {
+          var rec = Object.assign({ id: Date.now(), created_at: new Date().toISOString(), user_id: 'guest' }, row);
+          STORE[table] = STORE[table] || []; STORE[table].push(rec);
+          return { select: function () { return Promise.resolve({ data: [rec], error: null }); } };
+        },
+        update: function (patch) {
+          return { eq: function (col, val) {
+            var rows = (STORE[table] || []).filter(function (r) { return String(r[col]) === String(val); });
+            rows.forEach(function (r) { Object.assign(r, patch); });
+            return { select: function () { return Promise.resolve({ data: rows, error: null }); } };
+          } };
+        },
+        delete: function () {
+          return { eq: function (col, val) {
+            var before = (STORE[table] || []).length;
+            STORE[table] = (STORE[table] || []).filter(function (r) { return String(r[col]) !== String(val); });
+            return { select: function () { return Promise.resolve({ data: STORE[table].length < before ? [{ id: val }] : [], error: null }); } };
+          } };
+        },
+        then: function (res) { return Promise.resolve(res({ data: STORE[table] || [], error: null })); }
+      };
+      // admins 表要让 resolveAdmin 得到管理员身份
+      if (table === 'admins' && IS_ADMIN) q.order = function () { return { then: function (r) { return Promise.resolve(r({ data: [{ user_id: 'u1' }], error: null })); } }; };
+      return q;
+    }
+    window.WorkBuddyCloud = {
+      createWorkBuddyCloud: function () {
+        return {
+          auth: {
+            getSession: async function () { return { data: { user: { id: 'u1', email: 'admin@demo.com', name: '管理员' } } }; },
+            onAuthStateChange: function () {}, signOut: async function () {}
+          },
+          database: {
+            from: function (t) { return makeQuery(t); },
+            rpc: async function (name) {
+              if (name === 'visit_stats') return { data: { pvTotal: 1234, pvToday: 56 }, error: null };
+              return { data: [], error: null };
+            }
+          },
+          storage: {
+            sharedPath: function (a, b) { return a + '/' + b; },
+            upload: async function () { return { error: null }; },
+            download: async function () { return { data: null, error: { message: '预览不下载' } }; }
+          }
+        };
+      }
+    };
+    // 预览：轮询等待 app.js 渲染完成后再点击（瓷?时序不可靠）
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (IS_ADMIN) {
+        var tab = document.querySelector('[data-action="admin-tab"][data-tab="feedback"]');
+        if (tab) { tab.click(); clearInterval(timer); return; }
+        var btn = document.querySelector('[data-action="go"][data-view="admin"]');
+        if (btn) btn.click();
+      } else {
+        var b = document.querySelector('[data-action="feedback"]');
+        if (b) { b.click(); clearInterval(timer); return; }
+      }
+      if (tries > 30) clearInterval(timer);
+    }, 150);
+  </script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
