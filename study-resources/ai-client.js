@@ -318,33 +318,43 @@
     var reader = resp.body.getReader();
     var dec = new TextDecoder('utf-8');
     var buf = '', out = '', usage = null;
+
+    // 解析单个 SSE 块内的所有 data: 行；usage 通常在最后一条（choices 为空）
+    function parseBlock(block) {
+      var lines = block.split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (line.indexOf('data:') !== 0) continue;
+        var payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        var obj = null;
+        try { obj = JSON.parse(payload); } catch (e) { obj = null; }
+        if (!obj) continue;
+        if (obj.error) throw httpError(400, payload);
+        if (obj.usage) usage = obj.usage;
+        var choice = obj.choices && obj.choices[0];
+        if (!choice) continue;
+        var piece = choice.delta ? choice.delta.content : (choice.message ? choice.message.content : '');
+        if (typeof piece === 'string' && piece) {
+          out += piece;
+          if (typeof opts.onDelta === 'function') opts.onDelta(piece);
+        }
+      }
+    }
+
     while (true) {
       var step = await reader.read();
-      if (step.done) break;
+      if (step.done) {
+        // 收尾：flush TextDecoder 残留字节 + 解析最后一个没有 \n\n 结尾的块
+        buf += dec.decode().replace(/\r\n/g, '\n');
+        if (buf.trim()) parseBlock(buf);
+        break;
+      }
       buf += dec.decode(step.value, { stream: true }).replace(/\r\n/g, '\n');
       var cut;
       while ((cut = buf.indexOf('\n\n')) >= 0) {
-        var block = buf.slice(0, cut);
+        parseBlock(buf.slice(0, cut));
         buf = buf.slice(cut + 2);
-        var lines = block.split('\n');
-        for (var i = 0; i < lines.length; i++) {
-          var line = lines[i].trim();
-          if (line.indexOf('data:') !== 0) continue;
-          var payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          var obj = null;
-          try { obj = JSON.parse(payload); } catch (e) { obj = null; }
-          if (!obj) continue;
-          if (obj.error) throw httpError(400, payload);
-          if (obj.usage) usage = obj.usage;      // 用量通常在最后一条（choices 为空）
-          var choice = obj.choices && obj.choices[0];
-          if (!choice) continue;
-          var piece = choice.delta ? choice.delta.content : (choice.message ? choice.message.content : '');
-          if (typeof piece === 'string' && piece) {
-            out += piece;
-            if (typeof opts.onDelta === 'function') opts.onDelta(piece);
-          }
-        }
       }
     }
     if (!out) {
