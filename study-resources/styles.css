@@ -281,6 +281,9 @@ table.data th { color: var(--muted); font-weight: 600; background: var(--surface
 table.data tr:last-child td { border-bottom: 0; }
 .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
+.progress-track { height: 8px; border-radius: 6px; background: var(--surface-soft); overflow: hidden; margin-top: 6px; }
+.progress-bar { height: 100%; background: var(--teal-700); border-radius: 6px; transition: width .2s ease; }
+
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .stat { padding: 14px 16px; }
 .stat .num { font-size: 25px; font-weight: 750; line-height: 1.15; color: var(--teal-800); }

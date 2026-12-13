@@ -72,6 +72,26 @@
     return state.session && state.session.user ? String(state.session.user.id) : '';
   }
 
+  // 从 session 里尽力取邮箱：优先 user.email，其次解析 accessToken(JWT) 的 email claim。
+  // 部分登录方式（验证码/手机号）user 对象不带 email，但 JWT 里带。
+  function emailOf(session) {
+    var s = session || state.session;
+    if (!s) return '';
+    var u = s.user || {};
+    var direct = String(u.email || '').trim();
+    if (validEmail(direct)) return direct;
+    var tok = String(s.accessToken || '');
+    if (!tok || tok.split('.').length < 3) return '';
+    try {
+      var payload = JSON.parse(decodeURIComponent(Array.prototype.map.call(atob(tok.split('.')[1]), function (c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join('')));
+      var fromJwt = String(payload.email || '').trim();
+      if (validEmail(fromJwt)) return fromJwt;
+    } catch (e) {}
+    return '';
+  }
+
   function canEdit() { return state.role === 'admin' || state.role === 'manager'; }
   function isAdmin() { return state.role === 'admin'; }
   function roleLabel() {
@@ -333,6 +353,7 @@
     cloud: cloud,
     get session() { return state.session; },
     get role() { return state.role; },
+    emailOf: emailOf,
     init: init,
     refresh: refresh,
     openLogin: openLogin,

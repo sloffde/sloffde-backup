@@ -330,13 +330,16 @@
     } catch (e) {}
     if (!u) return;
     var nowIso = new Date().toISOString();
+    // 邮箱可能不在 user 对象里（验证码/手机号登录），从 JWT claim 兜底取，供管理员在后台看到账号邮箱
+    var email = (window.AppAuth && AppAuth.emailOf) ? AppAuth.emailOf(state.session) : (u.email || '');
+    var name = u.name || '';
     try {
       var up = await cloud.database.from('profiles')
-        .update({ email: u.email || null, display_name: u.name || null, last_seen_at: nowIso })
+        .update({ email: email || null, display_name: name || null, last_seen_at: nowIso })
         .eq('user_id', String(u.id)).select();
       if (!up.error && up.data && up.data.length) return;
       await cloud.database.from('profiles').insert({
-        user_id: String(u.id), email: u.email || null, display_name: u.name || null
+        user_id: String(u.id), email: email || null, display_name: name || null
       });
     } catch (e) {}
   }
@@ -382,6 +385,32 @@
     return '<span class="user-chip' + (role ? ' badge-admin' : '') + '" title="' + esc(label) + '">' +
       esc((role ? role + ' · ' : '') + label) + '</span>' +
       '<button class="btn btn-sm" data-action="signout">退出</button>';
+  }
+
+  // 调整同一年级内科目的显示顺序（间隔 10，和新增科目默认 90 一致）
+  async function moveSubject(id, dir) {
+    if (!canEdit()) { toast('只有管理员或学生会可以调整科目顺序', 'err'); return; }
+    var cur = state.subjects.find(function (s) { return String(s.id) === String(id); });
+    if (!cur) return;
+    var grade = String(cur.grade || '');
+    var sibs = state.subjects.filter(function (s) { return String(s.grade || '') === grade; });
+    var idx = sibs.findIndex(function (s) { return String(s.id) === String(id); });
+    var target = idx + (dir === 'up' ? -1 : 1);
+    if (idx < 0 || target < 0 || target >= sibs.length) return;
+    var arr = sibs.slice();
+    arr.splice(idx, 1);
+    arr.splice(target, 0, cur);
+    var failed = 0;
+    for (var j = 0; j < arr.length; j++) {
+      var want = (j + 1) * 10;
+      if (Number(arr[j].sort_order) === want) continue;
+      var r = await cloud.database.from('subjects').update({ sort_order: want }).eq('id', arr[j].id).select();
+      if (r.error || !r.data || !r.data.length) failed++;
+    }
+    await loadSubjects();
+    render();
+    if (failed) toast('顺序已调整，但有 ' + failed + ' 项未能保存', 'err');
+    else toast(dir === 'up' ? '已上移' : '已下移', 'ok');
   }
 
   // ---------- 友情链接（顶栏面板 + 管理员维护） ----------
@@ -1452,7 +1481,8 @@
     }).join('');
 
     return '<div class="page-head"><div><h1>我的文件</h1><p>这里的文件默认只有你自己能看到；点「贡献给所有人」才会进入审核，通过后才会出现在资料库。</p></div>' +
-        '<div class="head-actions"><button class="btn btn-primary" data-action="pf-upload">＋ 上传文件</button></div></div>' +
+        '<div class="head-actions"><button class="btn" data-action="pf-batch-upload">批量上传</button>' +
+        '<button class="btn btn-primary" data-action="pf-upload">＋ 上传文件</button></div></div>' +
       '<div class="notice-bar">🔒 仅自己可见 · 每人最多 ' + PRIVATE_QUOTA + ' 个文件 · 单个文件不超过 ' + MAX_UPLOAD_MB + ' MB。' +
         '想把资料分享给同学？上传后点「贡献给所有人」，管理员或学生会审核通过后全站可见。</div>' +
       '<div class="filter-bar" style="margin-top:14px"><div class="filter-row"><span class="filter-label">状态</span>' +
@@ -1539,6 +1569,158 @@
     } catch (e) {
       fail(e.message || '上传失败');
       if (btn) btn.disabled = false;
+    }
+  }
+
+  // ---------- 批量 / 整个文件夹上传 ----------
+  function openBatchUpload(mode) {
+    if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
+    if (mode === 'private' && (state.privateFiles || []).length >= PRIVATE_QUOTA) {
+      toast('私密文件已达上限（' + PRIVATE_QUOTA + ' 个）', 'err'); return;
+    }
+    var isPublic = mode === 'public';
+    if (isPublic && !canEdit()) { toast('仅管理员或学生会可批量上传公开资料', 'err'); return; }
+    var defGrade = state.grade === '全部' ? '通用' : state.grade;
+    var defSubject = state.subject === '全部' ? '' : state.subject;
+    var folderOpts = isPublic
+      ? folderSelectHtml(state.folderId || '', null, '根目录（不放入文件夹）')
+      : '';
+    showModal(
+      modalHead(isPublic ? '批量上传资料' : '批量上传到我的文件') +
+      '<form data-form="batch-upload" data-mode="' + (isPublic ? 'public' : 'private') + '"><div class="modal-body">' +
+        '<p class="small muted" style="margin-top:0">' +
+          (isPublic ? '可一次选择多个文件，或选择整个文件夹上传。每个文件会成为一份资料，标题默认取文件名（不含扩展名）。'
+                    : '可一次选择多个文件或整个文件夹。上传后只有你自己可见，每个文件占一个私密名额。') +
+        '</p>' +
+        '<div class="form-field" style="margin-bottom:12px"><label>选择多个文件</label>' +
+          '<input type="file" name="files_multi" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.md,.txt,.zip,.rar,.7z,.jpg,.jpeg,.png,.gif,.webp" />' +
+          '<div class="small muted">按住 Ctrl / Shift 可多选；单个文件最大 ' + MAX_UPLOAD_MB + ' MB</div></div>' +
+        '<div class="form-field" style="margin-bottom:12px"><label>或选择整个文件夹</label>' +
+          '<input type="file" name="files_dir" webkitdirectory directory multiple />' +
+          '<div class="small muted">选择文件夹后会自动上传其中所有支持的文件（含子目录）</div></div>' +
+        '<div class="grid-2">' +
+          '<div class="form-field"><label>资料类型</label><select name="doc_type">' +
+            DOC_TYPES.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('') + '</select></div>' +
+          '<div class="form-field"><label>年级</label><select name="grade">' +
+            GRADES.map(function (g) { return '<option value="' + esc(g) + '"' + (g === defGrade ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('') + '</select></div>' +
+        '</div>' +
+        '<div class="form-field" style="margin-bottom:12px"><label>科目</label><select name="subject"><option value="">未指定</option>' + subjectOptionsHtml(defSubject) + '</select></div>' +
+        (isPublic ? '<div class="form-field" style="margin-bottom:12px"><label>放入文件夹</label>' + folderOpts + '</div>' : '') +
+        '<div class="form-field"><label>统一备注（可选，会写进每份资料）</label><textarea name="description" maxlength="300" style="min-height:60px" placeholder="例如：2024 秋 期末复习资料"></textarea></div>' +
+        '<div class="progress-wrap" id="batch-progress" style="display:none;margin-top:12px">' +
+          '<div class="small" id="batch-status">准备上传…</div>' +
+          '<div class="progress-track"><div class="progress-bar" id="batch-bar" style="width:0%"></div></div>' +
+        '</div>' +
+        '<div class="error-text" id="batch-error"></div>' +
+      '</div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button>' +
+        '<button type="submit" class="btn btn-primary">开始上传</button></div></form>'
+    );
+  }
+
+  var SUPPORTED_BATCH_EXT = /\.(pdf|docx?|xlsx?|csv|pptx?|md|txt|zip|rar|7z|jpe?g|png|gif|webp)$/i;
+
+  async function submitBatchUpload(form) {
+    if (!state.session) { openLogin(); return; }
+    var isPublic = form.dataset.mode === 'public';
+    if (isPublic && !canEdit()) { toast('没有权限', 'err'); return; }
+    var errEl = document.getElementById('batch-error');
+    var statusEl = document.getElementById('batch-status');
+    var barEl = document.getElementById('batch-bar');
+    var progEl = document.getElementById('batch-progress');
+    function fail(msg) { if (errEl) errEl.textContent = msg; toast(msg, 'err'); }
+
+    var fd = new FormData(form);
+    var multi = form.querySelector('input[name="files_multi"]');
+    var dir = form.querySelector('input[name="files_dir"]');
+    var files = [];
+    if (multi && multi.files) files = files.concat(Array.prototype.slice.call(multi.files));
+    if (dir && dir.files) files = files.concat(Array.prototype.slice.call(dir.files));
+    // 同一文件可能被两个 input 选中，按 name+size+lastModified 去重
+    var seen = {};
+    files = files.filter(function (f) {
+      var k = f.name + '|' + f.size + '|' + f.lastModified;
+      if (seen[k]) return false; seen[k] = 1; return true;
+    });
+    files = files.filter(function (f) { return SUPPORTED_BATCH_EXT.test(f.name); });
+    if (!files.length) return fail('没有找到支持格式的文件');
+
+    var over = files.filter(function (f) { return f.size > MAX_UPLOAD_BYTES; });
+    if (over.length) return fail(over.length + ' 个文件超过 ' + MAX_UPLOAD_MB + ' MB（如 ' + over[0].name + '），请先压缩或单独上传');
+    if (!isPublic && (state.privateFiles || []).length + files.length > PRIVATE_QUOTA) {
+      return fail('私密文件将超过上限（' + PRIVATE_QUOTA + ' 个），本次 ' + files.length + ' 个请分批上传或先删除一些');
+    }
+
+    var docType = String(fd.get('doc_type') || '其他资料');
+    var grade = String(fd.get('grade') || '通用');
+    var subject = String(fd.get('subject') || '');
+    var description = String(fd.get('description') || '');
+    var folderId = isPublic ? String(fd.get('folder_id') || '') : '';
+    var folder = folderId ? folderById(folderId) : null;
+    if (folder && folder.doc_type && folder.doc_type !== docType) {
+      return fail('文件夹「' + folder.name + '」属于「' + folder.doc_type + '」，与资料类型「' + docType + '」不一致');
+    }
+
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    if (progEl) progEl.style.display = '';
+    var ok = 0, failedNames = [];
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (statusEl) statusEl.textContent = '正在上传 ' + (i + 1) + ' / ' + files.length + '：' + f.name;
+      if (barEl) barEl.style.width = Math.round(i / files.length * 100) + '%';
+      try {
+        var extMatch = String(f.name).match(/\.([a-zA-Z0-9]{1,12})$/);
+        var ext = extMatch ? '.' + extMatch[1].toLowerCase() : '';
+        var safeName = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10) + ext;
+        var path = cloud.storage.sharedPath(state.session.user.id, (isPublic ? 'resources/' : 'private/') + safeName);
+        var up = await cloud.storage.upload(path, f, { contentType: guessMime(safeName), upsert: false });
+        if (up.error) throw new Error(errMessage(up.error, '上传失败'));
+        var title = String(f.name).replace(/\.[^.]+$/, '');
+        if (isPublic) {
+          var payload = {
+            title: title, doc_type: docType, grade: grade, subject: subject,
+            folder_id: folderId ? Number(folderId) : null, description: description,
+            file_name: f.name, file_path: path, file_size: f.size,
+            file_ext: getExt(f.name), mime_type: guessMime(f.name),
+            review_status: canEdit() ? '草稿' : '待审核',
+            status: 'published', updated_at: new Date().toISOString()
+          };
+          var ins = await cloud.database.from('resources').insert(Object.assign(payload, {
+            owner_name: state.session.user.name || (AppAuth && AppAuth.emailOf ? AppAuth.emailOf(state.session) : '') || '用户'
+          })).select();
+          if (ins.error || !ins.data || !ins.data.length) {
+            try { await cloud.storage.remove([path]); } catch (e2) {}
+            throw new Error(errMessage(ins.error, '保存失败'));
+          }
+        } else {
+          var ins2 = await cloud.database.from('private_files').insert({
+            title: title, file_name: f.name, file_path: path, file_size: f.size,
+            file_ext: getExt(f.name), doc_type: docType, grade: grade, subject: subject,
+            description: description,
+            owner_name: (AppAuth && AppAuth.emailOf ? AppAuth.emailOf(state.session) : '') || state.session.user.name || '',
+            share_status: 'private'
+          });
+          if (ins2.error) {
+            try { await cloud.storage.remove([path]); } catch (e2) {}
+            throw new Error(errMessage(ins2.error, '保存失败'));
+          }
+        }
+        ok++;
+      } catch (e) { failedNames.push(f.name + '（' + (e.message || '失败') + '）'); }
+    }
+    if (barEl) barEl.style.width = '100%';
+    if (statusEl) statusEl.textContent = '完成：成功 ' + ok + ' 个，失败 ' + failedNames.length + ' 个';
+    if (btn) btn.disabled = false;
+    if (ok) {
+      if (isPublic) await loadResources(); else await loadMyFiles();
+      render();
+    }
+    if (failedNames.length) {
+      if (errEl) errEl.textContent = '失败：' + failedNames.slice(0, 5).join('；') + (failedNames.length > 5 ? ' 等' : '');
+      toast('已上传 ' + ok + ' 个，失败 ' + failedNames.length + ' 个', 'err');
+    } else {
+      toast('已上传 ' + ok + ' 个文件', 'ok');
+      closeModal();
     }
   }
 
@@ -1853,16 +2035,25 @@
           '<button class="btn btn-sm btn-danger" data-action="delete-resource" data-id="' + esc(r.id) + '">删除</button>' +
         '</div></td></tr>';
     }).join('');
-    return '<div class="card panel"><div class="page-head" style="margin-bottom:14px"><div class="small muted">资料由管理员统一上传维护，上传后立即公开；这里可以编辑和清理。</div><button class="btn btn-primary" data-action="new-resource">+ 新增资料</button></div>' +
+    return '<div class="card panel"><div class="page-head" style="margin-bottom:14px"><div class="small muted">资料由管理员统一上传维护，上传后立即公开；这里可以编辑和清理。</div>' +
+      '<div class="row-actions"><button class="btn" data-action="batch-upload">批量上传</button><button class="btn btn-primary" data-action="new-resource">+ 新增资料</button></div></div>' +
       (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>类型</th><th>标题</th><th>资料类型</th><th>上传者</th><th>文件</th><th>状态</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
         '<div class="empty"><div class="big">📁</div><h3>还没有资料</h3><p>点击“新增资料”上传第一份文件。</p></div>') + '</div>';
   }
 
   function renderAdminSubjects() {
+    // 按同年级内的显示顺序编号；loadSubjects 已按 grade + sort_order 排好
+    var idxByGrade = {};
     var rows = state.subjects.map(function (s) {
-      return '<tr><td>' + esc(s.grade) + '</td><td>' + esc(s.name) + '</td><td>' + s.sort_order + '</td><td>' +
+      var k = String(s.grade || '');
+      var idx = idxByGrade[k] || 0; idxByGrade[k] = idx + 1;
+      var sibs = state.subjects.filter(function (x) { return String(x.grade || '') === k; });
+      var upBtn = '<button class="btn btn-sm btn-icon" data-action="subject-up" data-id="' + esc(s.id) + '" title="上移"' + (idx === 1 ? ' disabled' : '') + '>↑</button>';
+      var downBtn = '<button class="btn btn-sm btn-icon" data-action="subject-down" data-id="' + esc(s.id) + '" title="下移"' + (idx === sibs.length ? ' disabled' : '') + '>↓</button>';
+      return '<tr><td>' + esc(s.grade) + '</td><td>' + esc(s.name) + '</td><td>' + esc(idx) + ' / ' + sibs.length + '</td><td><div class="row-actions">' +
+        upBtn + downBtn +
         '<button class="btn btn-sm btn-danger" data-action="delete-subject" data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '" data-grade="' + esc(s.grade) + '">删除</button>' +
-        '</td></tr>';
+        '</div></td></tr>';
     }).join('');
     return '<div class="card panel">' +
       '<form data-form="subject-add" class="toolbar" style="margin-bottom:16px">' +
@@ -1870,7 +2061,8 @@
         '<input type="text" name="name" placeholder="输入科目名称，例如：生物化学" required style="max-width:260px" />' +
         '<button class="btn btn-primary" type="submit">添加科目</button>' +
       '</form>' +
-      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>年级</th><th>科目名称</th><th>排序</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted">暂无科目。</p>') +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>年级</th><th>科目名称</th><th>顺序</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="muted">暂无科目。</p>') +
+      '<p class="small muted" style="margin-top:10px">上移 / 下移可调整同一年级内科目的显示顺序；学生端筛选栏按此顺序展示。</p>' +
       '</div>';
   }
 
@@ -2976,6 +3168,7 @@
     }
     // 我的文件（私密）
     if (action === 'pf-upload') { openPrivateUploadForm(); return; }
+    if (action === 'pf-batch-upload') { openBatchUpload('private'); return; }
     if (action === 'myfiles-filter') { state.myFileFilter = el.dataset.filter || 'all'; render(); return; }
     if (action === 'pf-preview' || action === 'review-preview') { await openPrivatePreview(el.dataset.id); return; }
     if (action === 'pf-download') { await downloadPrivateFile(el.dataset.id); return; }
@@ -3107,6 +3300,12 @@
       openResourceForm(null);
       return;
     }
+    if (action === 'batch-upload') {
+      if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
+      if (!canEdit()) { toast('资料由管理员或学生会统一维护，如需补充请提交「反馈建议」', 'err'); return; }
+      openBatchUpload('public');
+      return;
+    }
     if (action === 'edit-resource') {
       var toEdit = findResource(el.dataset.id);
       if (!canManage(toEdit)) { toast('你只能编辑自己上传的资料', 'err'); return; }
@@ -3130,6 +3329,8 @@
       else { toast('公告已删除', 'ok'); await loadAnnouncements(); render(); }
       return;
     }
+    if (action === 'subject-up') { await moveSubject(el.dataset.id, 'up'); return; }
+    if (action === 'subject-down') { await moveSubject(el.dataset.id, 'down'); return; }
     if (action === 'delete-subject') {
       if (!canEdit()) { toast('只有管理员或学生会可以维护科目', 'err'); return; }
       var used = state.resources.some(function (r) { return r.subject === el.dataset.name && r.grade === el.dataset.grade; });
@@ -3242,6 +3443,7 @@
     e.preventDefault();
     if (form.dataset.form === 'feedback') await submitFeedbackForm(form);
     else if (form.dataset.form === 'private-upload') await submitPrivateUpload(form);
+    else if (form.dataset.form === 'batch-upload') await submitBatchUpload(form);
     else if (form.dataset.form === 'private-rename') await submitPrivateRename(form);
     else if (form.dataset.form === 'review-approve') await submitReviewApprove(form);
     else if (form.dataset.form === 'review-reject') await submitReviewReject(form);
