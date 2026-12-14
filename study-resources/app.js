@@ -888,8 +888,10 @@
       if (parent) return true; // 子文件夹继承上级作用域，不再按条件过滤
       // 「不限类型」文件夹在任何栏目都显示；资料库显示全部类型的文件夹
       if (docType && f.doc_type && f.doc_type !== docType) return false;
-      if (state.grade !== '全部' && f.grade && f.grade !== state.grade) return false;
-      if (state.subject !== '全部' && f.subject && f.subject !== state.subject) return false;
+      // 选中具体年级/科目时，作用域为空（未指定）的文件夹也要隐藏，
+      // 否则它没有科目字段就会在任何科目筛选下都出现
+      if (state.grade !== '全部' && String(f.grade || '') !== state.grade) return false;
+      if (state.subject !== '全部' && String(f.subject || '') !== state.subject) return false;
       return true;
     });
   }
