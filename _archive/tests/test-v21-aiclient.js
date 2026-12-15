@@ -263,8 +263,16 @@ function boot() {
 
     doc.querySelector('[data-ai-preset="dashscope"]').click();
     check('切到通义自动填 Base URL', doc.querySelector('#ai-base').value === 'https://dashscope.aliyuncs.com/compatible-mode/v1', doc.querySelector('#ai-base').value);
-    check('自动填文字模型', doc.querySelector('#ai-model').value === 'qwen-plus', doc.querySelector('#ai-model').value);
-    check('自动填视觉模型', doc.querySelector('#ai-vision').value === 'qwen-vl-plus', doc.querySelector('#ai-vision').value);
+    // 新版设置弹窗把模型输入框改成「模型芯片选择器」：兼容旧输入框与新芯片两种 UI
+    function currentModel(kind, legacyId) {
+      var legacy = doc.querySelector('#' + legacyId);
+      if (legacy) return legacy.value;
+      var box = doc.querySelector('#ai-' + kind + '-list');
+      var active = box && box.querySelector('.ai-model-chip.active .ai-model-pick');
+      return active ? active.dataset.aiPick : '';
+    }
+    check('自动填文字模型', currentModel('text', 'ai-model') === 'qwen-plus', currentModel('text', 'ai-model'));
+    check('自动填视觉模型', currentModel('vision', 'ai-vision') === 'qwen-vl-plus', currentModel('vision', 'ai-vision'));
 
     doc.querySelector('#ai-key').value = 'sk-abc';
     doc.querySelector('#ai-save').click();
@@ -285,7 +293,10 @@ function boot() {
   console.log('\n=== [9] quiz.js 接入（无平台额度分支） ===');
   {
     check('未配置时可识别错误', /function aiNotConfiguredError\(\)/.test(QUIZ) && /ai_not_configured/.test(QUIZ));
-    check('模型候选只取配置的模型', /var own = window\.AIProvider \? AIProvider\.config\(\) : null;[\s\S]{0,120}return \[own\.model\]/.test(QUIZ));
+    // 新版支持多模型自动回退：候选 = 当前模型 + 配置列表其余项；旧版是 return [own.model]
+    check('模型候选只取配置的模型',
+      /return modelCandidates\(own\.models, own\.model\)/.test(QUIZ) && /function modelCandidates\(list, current\)/.test(QUIZ)
+      || /return \[own\.model\]/.test(QUIZ));
     check('askModel 直接走 AIProvider.chat', /async function askModel[\s\S]{0,200}return await AIProvider\.chat\(/.test(QUIZ));
     check('视觉模型优先用 visionModel', /var v = own\.visionModel \|\| own\.model/.test(QUIZ));
     check('已彻底不再调用后端模型', !/cloud\.llm/.test(QUIZ));

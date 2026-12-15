@@ -14,7 +14,7 @@ if (!m) {
   process.exit(1);
 }
 const version = m[1];
-const files = ['index.html', 'quiz.html', 'wrong.html', 'manual.html'];
+const files = ['index.html', 'quiz.html', 'wrong.html', 'favorites.html', 'manual.html'];
 let changed = 0;
 let stale = [];
 

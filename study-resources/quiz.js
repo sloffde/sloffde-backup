@@ -54,7 +54,8 @@
     aiBusy: false,
     aiCalls: 0,
     cloudReady: false,
-    wrongUid: 'guest'
+    wrongUid: 'guest',
+    favs: {}
   };
 
   function $(id) { return document.getElementById(id); }
@@ -293,7 +294,7 @@
   }
 
   // ---------- 非题目内容剔除（标题 / 使用说明 / 注意事项 / 附录 / 页码 / 得分栏） ----------
-  var PARSER_VERSION = 'r10';
+  var PARSER_VERSION = 'r11';
   var NOISE_HEAD = /^(使用说明|使用指南|操作说明|注意事项|考生须知|答题须知|考试说明|答题说明|试卷说明|命题说明|评分标准|评分细则|得分|评卷人|复核人|密封线|姓名\s*[:：]|学号\s*[:：]|班级\s*[:：]|专业\s*[:：]|年级\s*[:：]|考试时间|考试科目|考试方式|总分|题号\b|答案请|请将答案|本试卷|本卷共|本卷|本套|本题库|题目来源|资料来源|试题来源|内容来源|本大题共)/;
   var NOISE_ANY = /(答题卡|答题纸|密封线内|共\s*\d+\s*页|第\s*\d+\s*页|满分\s*\d+\s*分|考试时间\s*\d+\s*分钟|分值\s*[:：]?\s*\d+)/;
   var APPENDIX_HEAD = /^(附[：:录]?|附录|附表|附件|后记|致谢|参考文献|参考书目|版权声明)/;
@@ -929,6 +930,47 @@
     throw new Error('该格式暂不支持自动识别，请改用 .docx / .pdf / .md / .txt / 图片，或直接手动添加题目');
   }
 
+  // 把一组 PDF 文本项按 y 坐标聚类成行（同一行内按 x 顺序拼接）
+  function itemsToLines(list) {
+    var arr = list.slice().sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
+    var lines = [], curY = null, cur = '', prev = null;
+    arr.forEach(function (it) {
+      if (curY === null || Math.abs(it.y - curY) > 3) {
+        if (cur.trim()) lines.push(cur.trim());
+        cur = it.str; curY = it.y;
+      } else {
+        if (prev && it.x - (prev.x + prev.w) > 2) cur += ' ';
+        cur += it.str;
+      }
+      prev = it;
+    });
+    if (cur.trim()) lines.push(cur.trim());
+    return lines;
+  }
+
+  // 检测双栏排版：在页面中部寻找 x 起始点最稀疏的窗口作为栏间空隙。
+  // 只有左右两侧都有足量文本、且空隙内几乎没有行首，才判定为两栏，避免误伤单栏。
+  function detectColumnCut(items) {
+    if (items.length < 40) return null;
+    var xs = items.map(function (it) { return it.x; });
+    var minX = Math.min.apply(null, xs);
+    var maxX = Math.max.apply(null, items.map(function (it) { return it.x + it.w; }));
+    var span = maxX - minX;
+    if (span < 200) return null;
+    var lo = minX + span * 0.35, hi = minX + span * 0.65, win = span * 0.06;
+    var best = null, bestCount = Infinity;
+    for (var c = lo; c <= hi; c += span * 0.01) {
+      var n = 0;
+      for (var i = 0; i < xs.length; i++) if (xs[i] >= c - win / 2 && xs[i] <= c + win / 2) n++;
+      if (n < bestCount) { bestCount = n; best = c; }
+    }
+    if (best === null || bestCount > items.length * 0.03) return null;
+    var left = 0, right = 0;
+    xs.forEach(function (x) { if (x < best) left++; else right++; });
+    if (left < items.length * 0.2 || right < items.length * 0.2) return null;
+    return best;
+  }
+
   // 从 PDF 的文字层按行重排（PDF 没有段落，只能靠坐标聚类）
   async function pdfText(arrayBuffer) {
     {
@@ -940,22 +982,62 @@
         var page = await pdf.getPage(p), tc = await page.getTextContent();
         var items = tc.items.map(function (it) { return { str: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0 }; })
           .filter(function (it) { return it.str && it.str.trim(); });
-        items.sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
-        var lines2 = [], curY = null, cur = '', prev = null;
-        items.forEach(function (it) {
-          if (curY === null || Math.abs(it.y - curY) > 3) {
-            if (cur.trim()) lines2.push(cur.trim());
-            cur = it.str; curY = it.y;
-          } else {
-            if (prev && it.x - (prev.x + prev.w) > 2) cur += ' ';
-            cur += it.str;
-          }
-          prev = it;
-        });
-        if (cur.trim()) lines2.push(cur.trim());
+        // 两栏试卷：原本按 y 聚类会把左右栏同一高度的文字拼成一行，
+        // 先按 x 坐标找栏间空隙切开，再分别按行聚类（左栏全文 → 右栏全文）
+        var cut = detectColumnCut(items);
+        var lines2 = cut === null
+          ? itemsToLines(items)
+          : itemsToLines(items.filter(function (it) { return it.x < cut; }))
+              .concat(itemsToLines(items.filter(function (it) { return it.x >= cut; })));
         chunks.push(lines2.join('\n'));
       }
       return chunks.join('\n');
+    }
+  }
+
+  // ---------- 本机默认题库（自动识别结果 / 重新识别结果只存这里） ----------
+  // 只走本地文字解析、不调用 AI，因此同一份文件在任何人的设备上结果一致。
+  // 解析器版本变化时自动作废旧草稿，避免用旧规则的结果。
+  var DRAFT_KEY = 'sloffde.quiz.draft.v1.';
+  function draftKey() { return DRAFT_KEY + (privateFileId ? 'pf' + privateFileId : 'r' + resourceId); }
+  function loadDraft() {
+    try {
+      var o = JSON.parse(window.localStorage.getItem(draftKey()) || 'null');
+      if (!o || o.parser !== PARSER_VERSION || !o.questions || !o.questions.length) return null;
+      return o.questions;
+    } catch (e) { return null; }
+  }
+  function saveDraft(questions) {
+    try {
+      window.localStorage.setItem(draftKey(), JSON.stringify({
+        parser: PARSER_VERSION, at: new Date().toISOString(), questions: questions
+      }));
+    } catch (e) { /* 隐私模式下忽略，仅本次会话有效 */ }
+  }
+
+  // 没有云端题库时，自动用文字层生成一份「本机默认题库」，无需手动点识别、无需配 AI。
+  // 失败（扫描件 / 下载受限）时静默回退到原来的入口说明页，不影响原有行为。
+  async function autoDraft() {
+    if (!state.resource || !state.resource.file_path) { enterIntro(); return; }
+    appRoot.innerHTML = '<div class="loading-block"><div class="spinner"></div><p>正在生成默认题库…</p></div>';
+    try {
+      var dl = await cloud.storage.download(state.resource.file_path);
+      if (dl.error || !dl.data) throw new Error(errMessage(dl.error, '文件下载失败'));
+      var text = await blobToText(dl.data, state.resource.file_name);
+      var qs = parsePlainText(text);
+      if (!qs.length) { enterIntro(); return; }
+      state.questions = normalizeQuestions(qs);
+      reletter();
+      saveDraft(state.questions);
+      state.cloudReady = false;
+      if (state.session && canMaintainHere()) {
+        enterReview(false);
+        toast('已生成默认题库（本机版本，未共享），核对后可保存或申请共享', 'ok');
+      } else {
+        startQuiz(true);
+      }
+    } catch (e) {
+      enterIntro();
     }
   }
 
@@ -1016,6 +1098,7 @@
         state.session = s0.data || null;
       }
       syncWrongUid(true);
+      await loadFavorites();
       renderUserArea();
       if (privateFileId) { await initPrivateFile(); return; }
       if (!resourceId) {
@@ -1037,7 +1120,15 @@
         if (state.session) enterReview(true);
         else startQuiz(true);
       } else {
-        enterIntro();
+        var draft = loadDraft();
+        if (draft && draft.length) {
+          state.questions = normalizeQuestions(draft);
+          state.cloudReady = false;
+          if (state.session && canMaintainHere()) enterReview(false);
+          else startQuiz(true);
+        } else {
+          await autoDraft();
+        }
       }
     } catch (e) {
       showError('加载失败', e.message || '请刷新重试');
@@ -1080,6 +1171,7 @@
       state.questions = normalizeQuestions(qs);
       reletter();
       state.cloudReady = false;
+      saveDraft(state.questions);
       enterReview(false);
       toast('识别到 ' + qs.length + ' 道题，核对后可保存为自己的私密题库', 'ok');
     } catch (e) {
@@ -1151,12 +1243,29 @@
     });
   }
 
+  // 识别提示词：只存在本机浏览器，每人可自行调整两栏 / 题号 / 答案格式规则
+  function openOcrPromptSettings() {
+    showModal(modalHead('识别提示词（本机）') +
+      '<div class="modal-body">' +
+      '<p class="qz-tip">这段提示词用于「图片 / 扫描件 / AI 重新转录」时的 AI 视觉识别，决定题号、选项、答案如何转录。' +
+      '文字版 Word / PDF 走本地解析器，不受这里影响。修改只保存在这台设备，不会影响其他人的题库。</p>' +
+      '<label class="form-field"><span>提示词内容</span>' +
+      '<textarea id="ocr-prompt-text" rows="10" spellcheck="false" style="width:100%;font-size:13px;line-height:1.6">' + esc(ocrPrompt()) + '</textarea></label>' +
+      '</div>' +
+      '<div class="modal-foot">' +
+      '<button class="btn btn-ghost btn-sm" data-qaction="ocr-prompt-reset">恢复默认</button>' +
+      '<div style="margin-left:auto;display:flex;gap:8px">' +
+      '<button class="btn" data-qaction="close-modal">取消</button>' +
+      '<button class="btn btn-primary" data-qaction="ocr-prompt-save">保存</button></div>' +
+      '</div>');
+  }
+
   function toolbarHtml(extraHtml) {
     var r = state.resource || {};
     var meta = [r.grade, r.subject].filter(Boolean).join(' · ');
     return '<div class="qz-toolbar"><div class="title-wrap"><h1>' + esc(state.title) + '</h1>' +
       '<div class="sub">' + esc(meta || '历年题') + '　·　共 ' + state.questions.length + ' 题' +
-      (state.cloudReady ? '　·　已保存到云端，所有人可见' : '　·　本机识别，尚未保存') + '</div></div>' +
+      (state.cloudReady ? '　·　云端共享版，所有人可见' : '　·　本机默认题库（未共享）') + '</div></div>' +
       '<div class="acts">' + aiToolbarHtml() + (extraHtml || '') + '</div></div>';
   }
 
@@ -1169,10 +1278,10 @@
     appRoot.innerHTML = toolbarHtml('') +
       '<div class="qz-panel state-block"><div class="big">🧩</div><h3>这份题目还没有题库</h3>' +
       '<p>' + (canDownload
-        ? '可以从文档自动识别题目，识别后可逐题修改、增删，再保存到云端供所有人使用。'
+        ? '已有本机默认题库可用。重新识别的结果只保存在这台设备、不会覆盖云端共享版；确认无误后可保存到云端，普通用户的「申请共享 + 审核」将在云端表就绪后开放。'
         : '题库由管理员或学生会维护。如果你有这份资料的题目，欢迎用「反馈建议」提交，或到「我的文件」上传后申请贡献。') + '</p>' +
       '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
-      (canDownload ? '<button class="btn btn-primary" data-qaction="auto-parse">从文档自动识别题目</button>' : '') +
+      (canDownload ? '<button class="btn btn-primary" data-qaction="auto-parse">重新识别（存到本机）</button>' : '') +
       (canDownload ? '<button class="btn" data-qaction="ocr-image">📷 拍照 / 图片识题</button>' : '') +
       (canDownload ? '<button class="btn" data-qaction="blank-bank">手动新建空白题库</button>' : '') +
       '<a class="btn" href="' + shareHref('./#papers') + '">返回历年题</a></div>' +
@@ -1201,6 +1310,9 @@
           '<button role="menuitem" data-qaction="toolkit">题目整理</button>' +
           '<button role="menuitem" data-qaction="ai-fill">AI 补全未标注</button>' +
           '<button role="menuitem" data-qaction="ocr-image">图片识题</button>' +
+          '<button role="menuitem" data-qaction="ai-retranscribe">用 AI 重新转录</button>' +
+          '<button role="menuitem" data-qaction="ocr-prompt">识别提示词</button>' +
+          (!state.cloudReady && resourceId ? '<button role="menuitem" data-qaction="share-proposal">申请共享识别结果</button>' : '') +
           '<div class="qz-more-sep"></div>' +
           '<button role="menuitem" data-qaction="export-docx">下载含答案解析 Word</button>' +
           '<button role="menuitem" data-qaction="add-end">在末尾加一题</button>' +
@@ -1329,7 +1441,7 @@
       '<span class="qz-progress-label">第 ' + (state.index + 1) + ' / ' + state.questions.length + ' 题</span></div>' +
       '<div class="qz-card"><div class="qz-card-head"><span class="qz-no">' + (state.index + 1) + '</span>' +
       '<span class="qz-badge ' + type + '">' + (TYPE_LABEL[type] || '单选题') + '</span>' +
-      (q.aiFilled ? '<span class="qz-ai-tag">AI 已补全</span>' : '') + '</div>' +
+      (q.aiFilled ? '<span class="qz-ai-tag">AI 已补全</span>' : '') + favoriteBtn(q) + '</div>' +
       '<div class="qz-stem">' + esc(q.stem) + '</div>';
 
     if (isShort) {
@@ -1467,6 +1579,87 @@
       (n ? '<span class="qz-wb-num">' + n + '</span>' : '') + '</a>';
   }
 
+  function questionFp(q) {
+    if (window.WrongBook && window.WrongBook.fpOf) return window.WrongBook.fpOf(q);
+    var base = String((q && q.stem) || '') + '#' + ((q && q.options) || []).map(function (o) { return String(o.text || ''); }).join('|');
+    var h = 5381;
+    for (var i = 0; i < base.length; i++) h = ((h * 33) ^ base.charCodeAt(i)) >>> 0;
+    return 'f' + h.toString(36) + '_' + base.length;
+  }
+
+  async function loadFavorites() {
+    state.favs = {};
+    if (!state.session) return;
+    var r = await cloud.database.from('favorites').select('id,question_fp')
+      .eq('user_id', String(state.session.user.id));
+    if (!r.error && Array.isArray(r.data)) {
+      r.data.forEach(function (f) { if (f && f.question_fp) state.favs[String(f.question_fp)] = f.id; });
+    }
+  }
+
+  function favoriteBtn(q) {
+    var on = !!state.favs[questionFp(q)];
+    return '<button class="btn btn-ghost btn-sm' + (on ? ' fav-on' : '') + '" data-qaction="fav-q" title="收藏这道题">' +
+      (on ? '★ 已收藏' : '☆ 收藏') + '</button>';
+  }
+
+  async function toggleFavorite(q) {
+    if (!state.session) { toast('请先登录后再收藏', 'err'); openLogin(); return; }
+    var fp = questionFp(q);
+    var old = state.favs[fp];
+    if (old) {
+      var d = await cloud.database.from('favorites').delete().eq('id', old).eq('user_id', String(state.session.user.id));
+      if (d.error) { toast('取消收藏失败', 'err'); return; }
+      delete state.favs[fp];
+      toast('已取消收藏', 'ok');
+    } else {
+      var r = await cloud.database.from('favorites').insert({
+        user_id: String(state.session.user.id),
+        group_id: null,
+        bank_id: state.bankId ? String(state.bankId) : (resourceId || null),
+        question_fp: fp,
+        question_json: q,
+        note: ''
+      }).select();
+      if (r.error || !r.data || !r.data.length) {
+        toast('收藏失败：' + errMessage(r.error, '请重试'), 'err'); return;
+      }
+      state.favs[fp] = r.data[0].id;
+      toast('已收藏，可在「收藏夹」查看', 'ok');
+    }
+    render();
+  }
+
+  function openProposalForm() {
+    if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
+    if (!state.questions.length) { toast('当前没有题目可提交', 'err'); return; }
+    showModal(modalHead('申请共享识别结果') +
+      '<div class="modal-body"><p class="small muted" style="margin-top:0">当前题库只保存在这台设备。提交后由管理员或学生会审核；通过前云端共享题库保持不变，通过后会自动覆盖该资料的共享题库。</p>' +
+      '<div class="form-field" style="margin-bottom:12px"><label>说明（可选）</label><textarea id="proposal-note" rows="3" maxlength="500" placeholder="例如：重新识别后补全了答案与选项"></textarea></div>' +
+      '<div class="small muted">共 ' + state.questions.length + ' 题　·　资料 ID ' + esc(resourceId) + '</div></div>' +
+      '<div class="modal-foot"><button class="btn" data-qaction="close-modal">取消</button>' +
+      '<button class="btn btn-primary" data-qaction="proposal-submit">提交申请</button></div>');
+  }
+
+  async function submitProposal() {
+    if (!state.session) { openLogin(); return; }
+    if (!resourceId) { toast('私密文件暂不支持申请共享', 'err'); return; }
+    var noteEl = $('proposal-note');
+    var payload = {
+      resource_id: Number(resourceId),
+      proposer_id: String(state.session.user.id),
+      proposer_name: state.session.user.email || state.session.user.name || '',
+      questions: state.questions,
+      parser: (state.bank && state.bank.parser) || '本机识别',
+      note: noteEl ? String(noteEl.value || '').trim() : '',
+      status: 'pending'
+    };
+    var r = await cloud.database.from('quiz_proposals').insert(payload).select();
+    if (r.error || !r.data || !r.data.length) { toast('提交失败：' + errMessage(r.error, '请重试'), 'err'); return; }
+    closeModal();
+    toast('申请已提交，等待审核', 'ok');
+  }
+
   function wrongItemOf(q) {
     try {
       if (!window.WrongBook) return null;
@@ -1514,10 +1707,15 @@
     return false;
   }
 
+  // 当前设为默认的模型优先，其余按设置里的顺序作为失败回退
+  function modelCandidates(list, current) {
+    var out = (list || []).filter(function (m) { return m && m !== current; });
+    return current ? [current].concat(out) : out;
+  }
   async function aiModelCandidates() {
     var own = window.AIProvider ? AIProvider.config() : null;
     if (!own || !own.model) throw aiNotConfiguredError();
-    return [own.model];
+    return modelCandidates(own.models, own.model);
   }
 
   async function askModel(model, systemPrompt, userContent, temperature) {
@@ -1550,24 +1748,43 @@
 
   async function askWithFallback(systemPrompt, userPrompt) {
     var candidates = await aiModelCandidates();
-    return await askModel(candidates[0], systemPrompt, userPrompt);
+    var last = null;
+    for (var i = 0; i < candidates.length; i++) {
+      try { return await askModel(candidates[i], systemPrompt, userPrompt); }
+      catch (e) { last = e; }
+    }
+    throw last || aiNotConfiguredError();
   }
 
   // ---------- 图片 / 扫描版 PDF 识题（调用带视觉能力的模型） ----------
   var OCR_MAX_PAGES = 20;        // 单次最多识别 20 页，避免额度被一次耗尽
   var OCR_MAX_EDGE = 1500;       // 图片长边上限，压缩后再传，减少 token
-  var OCR_SYSTEM = '你是医学题库的录入助手。请把图片中的试题严格按原样转录为纯文本，不要作答、不要解释、不要使用 Markdown 代码块。格式要求：' +
+  var DEFAULT_OCR_SYSTEM = '你是医学题库的录入助手。请把图片中的试题严格按原样转录为纯文本，不要作答、不要解释、不要使用 Markdown 代码块。格式要求：' +
     '1) 题号保留在行首，如「1.」「2、」「（3）」；2) 题干单独成行；3) 每个选项单独成行并以「A. 」「B. 」开头，即使原图里选项排成一行也要拆成多行；' +
     '4) 判断题的题干原样输出，若图中已标出答案（√/×/对/错），紧接下一行写「答案：A」或「答案：B」；' +
     '5) 选择题若图中标有答案或解析，分别另起一行写「答案：C」「解析：…」；6) 简答题、名词解释的参考答案另起一行以「参考答案：」开头，多个分点保留（1）（2）编号；' +
-    '7) 试卷标题、使用说明、注意事项、页码、得分栏不要输出；8) 看不清的字用「□」占位，不要猜。';
+    '7) 试卷标题、使用说明、注意事项、页码、得分栏不要输出；8) 看不清的字用「□」占位，不要猜。' +
+    '9) 两栏排版时先按左栏从上到下、再按右栏从上到下输出，不要把左右两栏同一行的文字拼在一起。';
+  var OCR_PROMPT_KEY = 'sloffde.quiz.ocrPrompt.v1';
+  function ocrPrompt() {
+    try {
+      var s = window.localStorage.getItem(OCR_PROMPT_KEY);
+      return s && s.trim() ? s : DEFAULT_OCR_SYSTEM;
+    } catch (e) { return DEFAULT_OCR_SYSTEM; }
+  }
+  function setOcrPrompt(s) {
+    try {
+      if (!s || !s.trim() || s.trim() === DEFAULT_OCR_SYSTEM) window.localStorage.removeItem(OCR_PROMPT_KEY);
+      else window.localStorage.setItem(OCR_PROMPT_KEY, s.trim());
+    } catch (e) { toast('浏览器拒绝写入本地存储，提示词只在本次会话有效', 'err'); }
+  }
 
   async function visionModelCandidates() {
     var own = window.AIProvider ? AIProvider.config() : null;
     if (!own) throw aiNotConfiguredError();
     var v = own.visionModel || own.model;
     if (!v) throw aiNotConfiguredError();
-    return [v];
+    return modelCandidates(own.visionModels, own.visionModel || v);
   }
 
   async function askVision(dataUrl, hint) {
@@ -1583,7 +1800,12 @@
       { type: 'image_url', image_url: { url: dataUrl } }
     ];
     var ids = await visionModelCandidates();
-    return await askModel(ids[0], OCR_SYSTEM, content, 0.1);
+    var last = null;
+    for (var i = 0; i < ids.length; i++) {
+      try { return await askModel(ids[i], ocrPrompt(), content, 0.1); }
+      catch (e) { last = e; }
+    }
+    throw last || aiNotConfiguredError();
   }
 
   // 把任意图片压到长边 OCR_MAX_EDGE 内的 JPEG dataURL（顺带处理 EXIF 方向）
@@ -1640,7 +1862,7 @@
   }
 
   // 统一入口：文字文档走文本解析，图片 / 扫描版 PDF 走 AI 视觉识别
-  async function blobToDocument(blob, fileName, onStep) {
+  async function blobToDocument(blob, fileName, onStep, forceVision) {
     var lower = String(fileName || '').toLowerCase();
     var step = typeof onStep === 'function' ? onStep : function () {};
     if (isImageName(lower)) {
@@ -1651,13 +1873,17 @@
       return { text: oneText, mode: 'ocr', pages: 1 };
     }
     if (/\.pdf$/.test(lower)) {
-      step('正在读取 PDF 文字层…');
       var buf = await blob.arrayBuffer();
-      var plain = '';
-      try { plain = await pdfText(buf); } catch (e) { plain = ''; }
-      if (String(plain).replace(/\s/g, '').length >= 120) return { text: plain, mode: 'text', pages: 1 };
-      // 文字太少 → 大概率是扫描件，逐页渲染后交给视觉模型
-      step('该 PDF 没有文字层，转为图片识别…');
+      if (!forceVision) {
+        step('正在读取 PDF 文字层…');
+        var plain = '';
+        try { plain = await pdfText(buf); } catch (e) { plain = ''; }
+        if (String(plain).replace(/\s/g, '').length >= 120) return { text: plain, mode: 'text', pages: 1 };
+        // 文字太少 → 大概率是扫描件，逐页渲染后交给视觉模型
+        step('该 PDF 没有文字层，转为图片识别…');
+      } else {
+        step('正在把 PDF 逐页交给 AI 转录…');
+      }
       var imgs = await pdfPageImages(buf);
       var parts = [];
       for (var i = 0; i < imgs.pages.length; i++) {
@@ -1985,16 +2211,17 @@
 
 
   // ---------- 文档自动识别 ----------
-  async function autoParse() {
+  async function autoParse(forceVision) {
     if (!state.session) { toast('请先登录后再自动识别', 'err'); openLogin(); return; }
     if (!state.resource) { toast('资料信息缺失', 'err'); return; }
-    toast('正在下载并识别文档…');
+    if (forceVision && !ensureAI()) return;
+    toast(forceVision ? '正在用 AI 重新转录…' : '正在下载并识别文档…');
     try {
       var dl = await cloud.storage.download(state.resource.file_path);
       if (dl.error || !dl.data) throw new Error(errMessage(dl.error, '文件下载失败'));
       var doc = await blobToDocument(dl.data, state.resource.file_name, function (step) {
         setFillBar('<div class="qz-fill-bar"><span class="qz-spinner-sm"></span>' + esc(step) + '</div>');
-      });
+      }, forceVision);
       setFillBar('');
       var text = doc.text;
       var qs = parsePlainText(text);
@@ -2008,10 +2235,11 @@
       state.questions = normalizeQuestions(qs);
       reletter();
       state.cloudReady = false;
+      saveDraft(state.questions);   // 重新识别只保留到本机，不覆盖云端默认
       enterReview(false);
       toast('识别到 ' + qs.length + ' 道题（引擎 ' + PARSER_VERSION + (doc.mode === 'ocr' ? ' · 图片识别' : '') + '）' +
         (doc.mode === 'ocr' && doc.totalPages ? '，已识别 ' + doc.pages + '/' + doc.totalPages + ' 页' : '') +
-        (qs.meta && qs.meta.ignored ? '，已剔除 ' + qs.meta.ignored + ' 段非题目内容' : '') + '，请核对', 'ok');
+        (qs.meta && qs.meta.ignored ? '，已剔除 ' + qs.meta.ignored + ' 段非题目内容' : '') + '，已存为本机版本（未共享），请核对', 'ok');
     } catch (e) {
       setFillBar('');
       var cfgCode = (e && e.error && e.error.code) || '';
@@ -2293,10 +2521,20 @@
     // 识别、题库编辑、AI 生成与采纳统一要求登录；答题（opt/submit/next/prev）和下载不受限制
     var loginRequired = ['auto-parse', 'blank-bank', 'start-quiz', 'save-bank', 'add-end',
       'insert-after', 'del-q', 'add-opt', 'clear-opt', 'del-opt-at', 'split-ans', 'edit-bank', 'ai', 'adopt-ai',
-      'ai-fill', 'export-docx', 'ocr-image', 'ocr-run', 'toolkit', 'tk-clean', 'tk-dedup', 'tk-split', 'tk-fill-opt', 'tk-fill-ans'];
+      'ai-fill', 'export-docx', 'ocr-image', 'ocr-run', 'ai-retranscribe', 'toolkit', 'tk-clean', 'tk-dedup', 'tk-split', 'tk-fill-opt', 'tk-fill-ans'];
     if (loginRequired.indexOf(a) >= 0 && !needMaintain('题库维护仅对管理员和学生会开放，如需补充请提交「反馈建议」')) return;
+    if (a === 'fav-q') { await toggleFavorite(state.questions[state.index]); return; }
+    if (a === 'share-proposal') { openProposalForm(); return; }
+    if (a === 'proposal-submit') { await submitProposal(); return; }
     if (a === 'ai-login') { needMaintain('AI 生成仅对管理员和学生会开放'); return; }
     if (a === 'ai-settings') { aiOpenSettings(); return; }
+    if (a === 'ocr-prompt') { openOcrPromptSettings(); return; }
+    if (a === 'ocr-prompt-save') {
+      var pt = $('ocr-prompt-text');
+      setOcrPrompt(pt ? pt.value : '');
+      closeModal(); toast('识别提示词已保存到本机', 'ok'); return;
+    }
+    if (a === 'ocr-prompt-reset') { setOcrPrompt(''); closeModal(); toast('已恢复默认提示词', 'ok'); return; }
     if (a === 'backdrop') { if (e.target === el) closeModal(); return; }
     if (a === 'close-modal') { closeModal(); return; }
     if (a === 'login') { openLogin(); return; }
@@ -2307,11 +2545,13 @@
     if (a === 'signout') { await signOut(); return; }
     if (a === 'back-home') { location.href = shareHref('./#papers'); return; }
     if (a === 'auto-parse') { await autoParse(); return; }
+    if (a === 'ai-retranscribe') { await autoParse(true); return; }
     if (a === 'blank-bank') { state.questions = [newQuestion()]; state.cloudReady = false; enterReview(false); return; }
     if (a === 'start-quiz') { startQuiz(); return; }
     if (a === 'save-bank') {
       collectReviewEdits();
       reletter();
+      if (!window.confirm('保存会覆盖这份资料的云端共享题库，所有使用者都会看到新版本。确定继续吗？\n\n（普通用户的「申请共享 + 审核」将在云端表就绪后开放）')) return;
       var ok = await saveBank(state.questions);
       if (ok) { state.cloudReady = true; renderReview(); }
       return;

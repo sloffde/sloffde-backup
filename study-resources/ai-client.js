@@ -87,15 +87,31 @@
     try { return JSON.parse(s); } catch (e) { return null; }
   }
 
+  // 模型列表：兼容旧版只存单个 model / visionModel 的配置
+  function toList(arr, single) {
+    var out = [];
+    if (Array.isArray(arr)) arr.forEach(function (x) {
+      var s = String(x || '').trim();
+      if (s && out.indexOf(s) < 0) out.push(s);
+    });
+    var one = String(single || '').trim();
+    if (one && out.indexOf(one) < 0) out.unshift(one);
+    return out;
+  }
+
   // 统一读取成完整结构，缺字段补默认值
   function config() {
     var c = readRaw() || {};
+    var model = String(c.model || '');
+    var visionModel = String(c.visionModel || '');
     return {
       provider: c.provider || 'deepseek',
       baseUrl: String(c.baseUrl || ''),
       apiKey: String(c.apiKey || ''),
-      model: String(c.model || ''),
-      visionModel: String(c.visionModel || ''),
+      model: model,
+      visionModel: visionModel,
+      models: toList(c.models, model),
+      visionModels: toList(c.visionModels, visionModel),
       remember: c.remember !== false
     };
   }
@@ -107,6 +123,8 @@
       apiKey: String(c.apiKey || '').trim(),
       model: String(c.model || '').trim(),
       visionModel: String(c.visionModel || '').trim(),
+      models: toList(c.models, c.model),
+      visionModels: toList(c.visionModels, c.visionModel),
       remember: c.remember !== false
     });
     // 两个存储互斥，避免切换"记住"后读到旧值
@@ -450,6 +468,34 @@
       '</div>';
   }
 
+  // 模型选择器：可添加多个模型、点击设为当前使用、从接口 /models 一键拉取
+  function modelPickerHtml(kind, c) {
+    var isVision = kind === 'vision';
+    var list = isVision ? c.visionModels : c.models;
+    var current = isVision ? c.visionModel : c.model;
+    var label = isVision ? '图片模型（扫描件 / 照片转录）' : '文字模型（答题 / 解析 / AI 补全）';
+    var hint = isVision
+      ? '只用于把试卷图片、扫描件转录成文字，必须填支持图片输入的视觉模型；不填则图片识题不可用。'
+      : '必填。用于 AI 答题、生成解析、补全答案与选项；不会用来识别图片。';
+    return '<div class="ai-field ai-model-picker" data-ai-kind="' + kind + '">' +
+      '<label>' + label + '</label>' +
+      '<p class="ai-hint">' + hint + ' 可添加多个，点名称设为当前使用；调用失败会按顺序自动回退到下一个。</p>' +
+      '<div class="ai-model-list" id="ai-' + kind + '-list">' +
+        (list.length ? list.map(function (m) {
+          return '<span class="ai-model-chip' + (m === current ? ' active' : '') + '">' +
+            '<button type="button" class="ai-model-pick" data-ai-pick="' + esc(m) + '">' + esc(m) +
+            (m === current ? ' · 当前' : '') + '</button>' +
+            '<button type="button" class="ai-model-del" data-ai-del="' + esc(m) + '" aria-label="移除">×</button></span>';
+        }).join('') : '<span class="ai-hint">还没有添加模型</span>') +
+      '</div>' +
+      '<div class="ai-model-add"><input id="ai-' + kind + '-input" type="text" spellcheck="false" placeholder="' +
+        (isVision ? 'glm-4v-flash' : 'deepseek-chat') + '" />' +
+        '<button type="button" class="btn btn-sm" data-ai-add="' + kind + '">添加</button>' +
+        '<button type="button" class="btn btn-sm" data-ai-fetch="' + kind + '">从接口读取</button></div>' +
+      '<div id="ai-' + kind + '-fetch" class="ai-hint"></div>' +
+      '</div>';
+  }
+
   function settingsHtml(c) {
     var p = presetOf(c.provider);
     return '<div class="ai-set-mask" data-ai-close="1"></div>' +
@@ -468,12 +514,8 @@
           '<div class="ai-field"><label for="ai-key">API Key</label>' +
             '<div class="ai-key-wrap"><input id="ai-key" type="password" spellcheck="false" autocomplete="off" placeholder="sk-..." value="' + esc(c.apiKey) + '" />' +
             '<button type="button" class="ai-eye" id="ai-key-eye" aria-label="显示 Key">👁</button></div></div>' +
-          '<div class="ai-grid">' +
-            '<div class="ai-field"><label for="ai-model">文字模型（答题 / 解析）</label>' +
-              '<input id="ai-model" type="text" spellcheck="false" placeholder="deepseek-chat" value="' + esc(c.model) + '" /></div>' +
-            '<div class="ai-field"><label for="ai-vision">图片模型（可留空）</label>' +
-              '<input id="ai-vision" type="text" spellcheck="false" placeholder="支持图片时填写，如 glm-4v-flash" value="' + esc(c.visionModel) + '" /></div>' +
-          '</div>' +
+          modelPickerHtml('text', c) +
+          modelPickerHtml('vision', c) +
           '<label class="ai-check"><input type="checkbox" id="ai-remember"' + (c.remember ? ' checked' : '') + ' /> 在这台设备上记住（关闭表示只在本次会话有效）</label>' +
           '<div class="ai-note">Key 只保存在本机浏览器，不上传服务器。请勿在公用电脑勾选"记住"；本站若存在前端漏洞，Key 可能被读取，建议用只充少量余额的 Key。</div>' +
           '<div class="ai-hint" style="margin:-4px 0 12px">浏览器直连已实测可用：<b>DeepSeek、硅基流动、通义千问、Kimi</b>。智谱与 OpenAI 官方接口不支持浏览器直连（会被跨域拦截），需自建 one-api / new-api 代理后填代理地址。</div>' +
@@ -502,17 +544,33 @@
 
     var draft = {
       provider: c.provider, baseUrl: c.baseUrl,
-      apiKey: c.apiKey, model: c.model, visionModel: c.visionModel, remember: c.remember
+      apiKey: c.apiKey, model: c.model, visionModel: c.visionModel,
+      models: c.models.slice(), visionModels: c.visionModels.slice(), remember: c.remember
     };
 
     function $(id) { return overlay.querySelector('#' + id); }
     function collect() {
       draft.baseUrl = $('ai-base') ? $('ai-base').value.trim() : draft.baseUrl;
       draft.apiKey = $('ai-key') ? $('ai-key').value.trim() : draft.apiKey;
-      draft.model = $('ai-model') ? $('ai-model').value.trim() : draft.model;
-      draft.visionModel = $('ai-vision') ? $('ai-vision').value.trim() : draft.visionModel;
       draft.remember = $('ai-remember') ? $('ai-remember').checked : draft.remember;
+      if (!draft.model && draft.models.length) draft.model = draft.models[0];
+      if (!draft.visionModel && draft.visionModels.length) draft.visionModel = draft.visionModels[0];
       return draft;
+    }
+
+    function redrawPickers() {
+      ['text', 'vision'].forEach(function (kind) {
+        var box = $('ai-' + kind + '-list');
+        if (!box) return;
+        var list = kind === 'vision' ? draft.visionModels : draft.models;
+        var cur = kind === 'vision' ? draft.visionModel : draft.model;
+        box.innerHTML = list.length ? list.map(function (m) {
+          return '<span class="ai-model-chip' + (m === cur ? ' active' : '') + '">' +
+            '<button type="button" class="ai-model-pick" data-ai-pick="' + esc(m) + '">' + esc(m) +
+            (m === cur ? ' · 当前' : '') + '</button>' +
+            '<button type="button" class="ai-model-del" data-ai-del="' + esc(m) + '" aria-label="移除">×</button></span>';
+        }).join('') : '<span class="ai-hint">还没有添加模型</span>';
+      });
     }
 
     function close() {
@@ -535,19 +593,94 @@
       var closer = t.closest ? t.closest('[data-ai-close]') : null;
       if (closer) { close(); return; }
 
+      var addBtn = t.closest ? t.closest('[data-ai-add]') : null;
+      if (addBtn) {
+        var ak = addBtn.dataset.aiAdd;
+        var ainput = $('ai-' + ak + '-input');
+        var av = ainput ? ainput.value.trim() : '';
+        if (!av) { tip('先填模型名', false); return; }
+        var alist = ak === 'vision' ? draft.visionModels : draft.models;
+        if (alist.indexOf(av) < 0) alist.push(av);
+        if (ak === 'vision') { if (!draft.visionModel) draft.visionModel = av; }
+        else { if (!draft.model) draft.model = av; }
+        if (ainput) ainput.value = '';
+        redrawPickers();
+        return;
+      }
+      var pick = t.closest ? t.closest('[data-ai-pick]') : null;
+      if (pick) {
+        var pkind = pick.closest('[data-ai-kind]');
+        if (pkind && pkind.dataset.aiKind === 'vision') draft.visionModel = pick.dataset.aiPick;
+        else draft.model = pick.dataset.aiPick;
+        redrawPickers();
+        return;
+      }
+      var del = t.closest ? t.closest('[data-ai-del]') : null;
+      if (del) {
+        var dk = del.closest('[data-ai-kind]');
+        var dkind = dk ? dk.dataset.aiKind : 'text';
+        var name = del.dataset.aiDel;
+        var arr = dkind === 'vision' ? draft.visionModels : draft.models;
+        var idx = arr.indexOf(name);
+        if (idx >= 0) arr.splice(idx, 1);
+        if (dkind === 'vision') { if (draft.visionModel === name) draft.visionModel = arr[0] || ''; }
+        else { if (draft.model === name) draft.model = arr[0] || ''; }
+        redrawPickers();
+        return;
+      }
+      var fetchBtn = t.closest ? t.closest('[data-ai-fetch]') : null;
+      if (fetchBtn) {
+        var fk = fetchBtn.dataset.aiFetch;
+        collect();
+        if (!draft.baseUrl || !draft.apiKey) { tip('先填接口地址和 API Key', false); return; }
+        fetchBtn.disabled = true; fetchBtn.textContent = '读取中…';
+        try {
+          var prev = config();
+          save(draft);                       // 临时用当前草稿配置请求 /models
+          var models = [];
+          try { models = await listModels(); } finally { save(prev); }
+          var out = $('ai-' + fk + '-fetch');
+          if (out) {
+            out.innerHTML = models.length
+              ? '<div class="ai-fetch-list">可用模型（点击加入）：' + models.slice(0, 60).map(function (m) {
+                  return '<button type="button" class="ai-fetch-chip" data-ai-fetch-pick="' + esc(m) +
+                    '" data-ai-fetch-kind="' + fk + '">' + esc(m) + '</button>';
+                }).join('') + '</div>'
+              : '该接口没有返回模型列表，可手动填写模型名。';
+          }
+          tip(models.length ? '读取到 ' + models.length + ' 个模型' : '接口未返回模型列表', !!models.length);
+        } catch (e2) { tip('读取失败：' + humanError(e2), false); }
+        fetchBtn.disabled = false; fetchBtn.textContent = '从接口读取';
+        return;
+      }
+      var fetchPick = t.closest ? t.closest('[data-ai-fetch-pick]') : null;
+      if (fetchPick) {
+        var fpk = fetchPick.dataset.aiFetchKind;
+        var fv = fetchPick.dataset.aiFetchPick;
+        var farr = fpk === 'vision' ? draft.visionModels : draft.models;
+        if (farr.indexOf(fv) < 0) farr.push(fv);
+        if (fpk === 'vision') { if (!draft.visionModel) draft.visionModel = fv; }
+        else { if (!draft.model) draft.model = fv; }
+        redrawPickers();
+        return;
+      }
+
       var chip = t.closest ? t.closest('[data-ai-preset]') : null;
       if (chip) {
         var p = presetOf(chip.dataset.aiPreset);
         draft.provider = p.id;
         if (p.base) draft.baseUrl = p.base;
+        draft.models = toList(draft.models, p.text || draft.model);
         if (p.text) draft.model = p.text;
-        if (p.id !== 'custom') draft.visionModel = p.vision || '';
+        if (p.id !== 'custom') {
+          draft.visionModels = toList(draft.visionModels, p.vision || '');
+          draft.visionModel = p.vision || '';
+        }
         overlay.querySelectorAll('[data-ai-preset]').forEach(function (b) {
           b.classList.toggle('active', b.dataset.aiPreset === p.id);
         });
         if ($('ai-base')) $('ai-base').value = draft.baseUrl;
-        if ($('ai-model')) $('ai-model').value = draft.model;
-        if ($('ai-vision')) $('ai-vision').value = draft.visionModel;
+        redrawPickers();
         if ($('ai-preset-note')) {
           $('ai-preset-note').innerHTML = esc(p.note) +
             (p.url ? '　<a href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">获取 API Key ↗</a>' : '');

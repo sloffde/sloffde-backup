@@ -49,7 +49,7 @@
     reviewFiles: [],
     visits: [],
     visitStats: null,
-    grade: '大一',
+    grade: '全部',
     subject: '全部',
     keyword: '',
     quiz: null,
@@ -57,7 +57,13 @@
     previewId: '',
     select: false,
     picked: {},
-    visibleIds: []
+    visibleIds: [],
+    profileQuota: 0,
+    myAvatar: '',
+    avatarUrls: {},
+    uploadLogs: [],
+    quotaRequests: [],
+    proposals: []
   };
 
   var EXTS = {
@@ -267,7 +273,10 @@
     await loadFeedbacks();
     await loadMyFiles();
     await loadReviewQueue();
+    await loadMyProfile();
     await loadAdminInsights();
+    await loadStaffInsights();
+    await loadAvatarUrls();
     render();
   }
 
@@ -316,6 +325,72 @@
     state.adminUsers = pf.error ? [] : (pf.data || []);
   }
 
+  // 读取当前用户资料：配额与头像路径
+  async function loadMyProfile() {
+    if (!state.session) return;
+    var r = await cloud.database.from('profiles').select('*').eq('user_id', String(state.session.user.id));
+    var p = (!r.error && r.data && r.data[0]) || null;
+    state.profileQuota = p ? Number(p.private_quota || 0) : 0;
+    state.myAvatar = p ? String(p.avatar_url || '') : '';
+  }
+
+  // 私密文件上限：优先读 profiles.private_quota（配额审核通过后自动更新），缺省回落全局常量
+  function currentQuota() {
+    var q = Number(state.profileQuota);
+    return q > 0 ? q : PRIVATE_QUOTA;
+  }
+
+  // 上传记录：只追加；写日志失败不影响上传主流程
+  async function logUpload(file, isPublic, resourceId, folderId, title) {
+    if (!state.session) return;
+    try {
+      await cloud.database.from('upload_logs').insert({
+        user_id: String(state.session.user.id),
+        user_role: state.role || 'user',
+        file_title: String(title || '').slice(0, 300),
+        file_name: String((file && file.name) || '').slice(0, 500),
+        file_size: Number((file && file.size) || 0),
+        is_public: !!isPublic,
+        resource_id: resourceId == null || resourceId === '' ? null : String(resourceId),
+        folder_id: folderId == null || folderId === '' ? null : String(folderId)
+      });
+    } catch (e) {}
+  }
+
+  // 学生会/管理员共享的后台数据：上传记录、配额申请、识别提案
+  async function loadStaffInsights() {
+    if (!window.AppAuth || !AppAuth.canEdit()) {
+      state.uploadLogs = []; state.quotaRequests = []; state.proposals = [];
+      return;
+    }
+    var a = await cloud.database.from('upload_logs').select('*').order('created_at', { ascending: false });
+    state.uploadLogs = a.error ? [] : (a.data || []);
+    var q = await cloud.database.from('quota_requests').select('*').order('created_at', { ascending: false });
+    state.quotaRequests = q.error ? [] : (q.data || []);
+    var p = await cloud.database.from('quiz_proposals').select('*').order('created_at', { ascending: false });
+    state.proposals = p.error ? [] : (p.data || []);
+  }
+
+  // 批量换头像签名链接（签名 10 分钟有效，只放内存不落盘）
+  async function loadAvatarUrls() {
+    state.avatarUrls = {};
+    var paths = [];
+    (state.adminUsers || []).forEach(function (u) { if (u.avatar_url) paths.push(String(u.avatar_url)); });
+    if (state.myAvatar) paths.push(String(state.myAvatar));
+    paths = paths.filter(function (p, i) { return paths.indexOf(p) === i; });
+    if (!paths.length) return;
+    try {
+      var r = await cloud.storage.createSignedUrls(paths, 600);
+      if (!r.error && r.data && Array.isArray(r.data)) {
+        r.data.forEach(function (item, i) {
+          var u = (item && (item.path || item.key || item.object_key)) || paths[i];
+          var url = item && (item.signedUrl || item.url || item.signed_url);
+          if (u && url) state.avatarUrls[String(u)] = String(url);
+        });
+      }
+    } catch (e) {}
+  }
+
   // 记录一次访问；登录用户顺便更新自己的资料行（首次自动建档）
   async function trackPresence() {
     var u = state.session && state.session.user;
@@ -337,10 +412,11 @@
       var up = await cloud.database.from('profiles')
         .update({ email: email || null, display_name: name || null, last_seen_at: nowIso })
         .eq('user_id', String(u.id)).select();
-      if (!up.error && up.data && up.data.length) return;
+      if (!up.error && up.data && up.data.length) { await loadMyProfile(); return; }
       await cloud.database.from('profiles').insert({
         user_id: String(u.id), email: email || null, display_name: name || null
       });
+      await loadMyProfile();
     } catch (e) {}
   }
 
@@ -382,8 +458,11 @@
     if (!u) return '<button class="btn btn-primary btn-sm" data-action="login">登录 / 注册</button>';
     var label = u.name || u.email || u.phone || '已登录用户';
     var role = roleLabel();
-    return '<span class="user-chip' + (role ? ' badge-admin' : '') + '" title="' + esc(label) + '">' +
+    var av = state.myAvatar ? (state.avatarUrls[String(state.myAvatar)] || '') : '';
+    return (av ? '<img class="pf-avatar" src="' + esc(av) + '" alt="" />' : '') +
+      '<span class="user-chip' + (role ? ' badge-admin' : '') + '" title="' + esc(label) + '">' +
       esc((role ? role + ' · ' : '') + label) + '</span>' +
+      '<button class="btn btn-sm" data-action="profile-settings" title="设置头像">头像</button>' +
       '<button class="btn btn-sm" data-action="signout">退出</button>';
   }
 
@@ -411,6 +490,30 @@
     render();
     if (failed) toast('顺序已调整，但有 ' + failed + ' 项未能保存', 'err');
     else toast(dir === 'up' ? '已上移' : '已下移', 'ok');
+  }
+
+  // 科目重命名：级联更新引用该科目名的资料与文件夹，文件内容不变
+  async function renameSubject(id, oldName, grade) {
+    if (!canEdit()) { toast('只有管理员或学生会可以维护科目', 'err'); return; }
+    var newName = window.prompt('把科目「' + oldName + '」（' + grade + '）重命名为：', oldName);
+    if (newName === null) return;
+    newName = newName.trim();
+    if (!newName) { toast('名称不能为空', 'err'); return; }
+    if (newName === oldName) return;
+    var dup = state.subjects.some(function (s) {
+      return String(s.grade) === String(grade) && s.name === newName && String(s.id) !== String(id);
+    });
+    if (dup) { toast('该年级下已存在同名科目「' + newName + '」', 'err'); return; }
+    if (!confirm('重命名会把「' + grade + ' · ' + oldName + '」下所有资料和文件夹的科目一并改为「' + newName + '」。\n文件内容不受影响，确定继续？')) return;
+    var rs = await cloud.database.from('subjects').update({ name: newName }).eq('id', id).select();
+    if (rs.error || !rs.data || !rs.data.length) { toast('重命名失败：' + errMessage(rs.error, '没有权限'), 'err'); return; }
+    // 级联：资料与文件夹里以「科目名 + 年级」关联的引用一并更新
+    await cloud.database.from('resources').update({ subject: newName }).eq('subject', oldName).eq('grade', grade).select();
+    await cloud.database.from('folders').update({ subject: newName }).eq('subject', oldName).eq('grade', grade).select();
+    await loadSubjects(); await loadResources(); await loadFolders();
+    if (state.subject === oldName) state.subject = newName;
+    render();
+    toast('已重命名为「' + newName + '」，引用已同步更新', 'ok');
   }
 
   // ---------- 友情链接（顶栏面板 + 管理员维护） ----------
@@ -543,6 +646,36 @@
     }
   }
 
+  // ---------- 全局返回（浏览栈 + 文件夹返回上级） ----------
+  function pushNav() {
+    if (!state.navStack) state.navStack = [];
+    state.navStack.push({ view: state.view, folderId: state.folderId, grade: state.grade, subject: state.subject, keyword: state.keyword });
+    if (state.navStack.length > 30) state.navStack.shift();
+  }
+  function navBack() {
+    if (state.navStack && state.navStack.length) {
+      var s = state.navStack.pop();
+      state.view = s.view; state.folderId = s.folderId; state.grade = s.grade; state.subject = s.subject; state.keyword = s.keyword || '';
+    } else if (state.folderId) {
+      var cur = currentFolder();
+      state.folderId = cur && cur.parent_id ? String(cur.parent_id) : null;
+    } else {
+      state.view = 'home'; state.folderId = null;
+    }
+    state.select = false; state.picked = {};
+    closeNav(); syncSearchInput(); render();
+  }
+  function backBarHtml() {
+    var show = state.folderId || (state.view && state.view !== 'home') || state.keyword.trim();
+    if (!show) return '';
+    var label = '返回';
+    if (state.folderId) {
+      var cur = currentFolder();
+      label = cur && cur.parent_id ? '返回上级文件夹' : '返回资料列表';
+    }
+    return '<div class="back-bar"><button class="btn btn-sm back-btn" data-action="nav-back">← ' + label + '</button></div>';
+  }
+
   function render() {
     normalizeView();
     // 后台仅 admin / manager 可进；普通用户被踢回首页
@@ -575,7 +708,7 @@
     else if (state.view === 'myfiles') html = renderMyFiles();
     else if (state.view === 'help') html = renderHelp();
     else if (state.view === 'admin') html = renderAdmin();
-    appRoot.innerHTML = html;
+    appRoot.innerHTML = backBarHtml() + html;
   }
 
   function renderHome() {
@@ -701,6 +834,17 @@
     var checked = !!state.picked[String(r.id)];
     var cls = 'card resource-card' + (picking ? ' selectable' : '') + (checked ? ' picked' : '');
     var attrs = ' data-rid="' + esc(r.id) + '"' + (mine && !state.select ? ' draggable="true" data-drag-id="' + esc(r.id) + '"' : '');
+    // 更多信息：学年/学期/章节/作者/来源/授权，仅显示已填写的项，悬停或聚焦弹出
+    var extraPairs = [
+      ['学年', r.academic_year], ['学期', r.semester], ['章节', r.chapter],
+      ['作者', r.author], ['来源', r.source], ['授权', r.license]
+    ].filter(function (x) { return x[1] && String(x[1]).trim(); });
+    var extraHtml = extraPairs.length
+      ? '<div class="res-info"><span class="res-info-toggle" tabindex="0" role="button" aria-label="查看更多信息">ⓘ 更多信息</span>' +
+        '<div class="res-info-pop" role="tooltip">' + extraPairs.map(function (x) {
+          return '<div class="res-info-line"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>';
+        }).join('') + '</div></div>'
+      : '';
     return '<article class="' + cls + '"' + attrs + '>' +
       (picking ? '<label class="pick-box" title="选择这份资料"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (checked ? ' checked' : '') + ' /><span class="pick-mark"></span></label>' : '') +
       '<div class="card-top">' + badgeHtml(r.file_name) +
@@ -711,11 +855,12 @@
           '<span>' + esc(who) + (r.status === 'draft' ? ' · 草稿' : '') + '</span>' +
           '<em>' + esc(tail) + '</em>' +
         '</div></div></div>' +
+      extraHtml +
       (r.description ? '<p class="resource-desc">' + esc(r.description) + '</p>' : '') +
       (tags.length ? '<div class="tag-row">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="card-actions">' +
         '<button class="btn btn-primary btn-sm" data-action="preview" data-id="' + esc(r.id) + '">在线预览</button>' +
-        (type === '历年题' ? '<a class="btn btn-amber btn-sm" href="' + shareLink('quiz.html?id=' + encodeURIComponent(r.id)) + '" target="_blank" rel="noopener">答题 →</a>' : '') +
+        ((r.doc_type === '历年题' || type === '历年题') ? '<a class="btn btn-amber btn-sm" href="' + shareLink('quiz.html?id=' + encodeURIComponent(r.id)) + '" target="_blank" rel="noopener">答题 →</a>' : '') +
         (mine ? '' : '<button class="btn btn-sm" data-action="download" data-id="' + esc(r.id) + '">下载</button>') +
         menu +
       '</div>' +
@@ -741,6 +886,16 @@
     var cls = 'card res-row' + (picking ? ' selectable' : '') + (checked ? ' picked' : '');
     var attrs = ' data-rid="' + esc(r.id) + '"' + (mine && !state.select ? ' draggable="true" data-drag-id="' + esc(r.id) + '"' : '');
     var metaLine = [meta || r.doc_type || '未分类', who].filter(Boolean).join(' · ');
+    var extraPairs = [
+      ['学年', r.academic_year], ['学期', r.semester], ['章节', r.chapter],
+      ['作者', r.author], ['来源', r.source], ['授权', r.license]
+    ].filter(function (x) { return x[1] && String(x[1]).trim(); });
+    var extraHtml = extraPairs.length
+      ? '<span class="res-info"><span class="res-info-toggle" tabindex="0" role="button" aria-label="查看更多信息">ⓘ</span>' +
+        '<span class="res-info-pop" role="tooltip">' + extraPairs.map(function (x) {
+          return '<span class="res-info-line"><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></span>';
+        }).join('') + '</span></span>'
+      : '';
     return '<article class="' + cls + '"' + attrs + '>' +
       (picking ? '<label class="pick-box" title="选择这份资料"><input type="checkbox" data-pick="' + esc(r.id) + '"' + (checked ? ' checked' : '') + ' /><span class="pick-mark"></span></label>' : '') +
       badgeHtml(r.file_name) +
@@ -748,11 +903,12 @@
         '<div class="rr-title">' + esc(r.title) + (r.status === 'draft' ? ' <span class="muted">· 草稿</span>' : '') + '</div>' +
         '<div class="rr-meta">' + esc(metaLine) +
           tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
+        extraHtml +
       '</div>' +
       '<div class="rr-side"><span>' + esc(formatSize(r.file_size)) + '</span><span>' + esc(formatDate(r.created_at)) + '</span></div>' +
       '<div class="rr-act">' +
         '<button class="btn btn-primary btn-sm" data-action="preview" data-id="' + esc(r.id) + '">预览</button>' +
-        (type === '历年题' ? '<a class="btn btn-amber btn-sm" href="' + shareLink('quiz.html?id=' + encodeURIComponent(r.id)) + '" target="_blank" rel="noopener">答题 →</a>' : '') +
+        ((r.doc_type === '历年题' || type === '历年题') ? '<a class="btn btn-amber btn-sm" href="' + shareLink('quiz.html?id=' + encodeURIComponent(r.id)) + '" target="_blank" rel="noopener">答题 →</a>' : '') +
         (mine ? '' : '<button class="btn btn-sm" data-action="download" data-id="' + esc(r.id) + '">下载</button>') +
         menu +
       '</div>' +
@@ -1114,7 +1270,8 @@
   var ADMIN_TABS = [
     ['resources', '资料管理'], ['folders', '文件夹管理'], ['subjects', '科目管理'],
     ['announcements', '公告管理'], ['links', '友情链接'], ['feedback', '反馈建议'],
-    ['review', '贡献审核'], ['visits', '访问监控', 'admin'], ['users', '用户与权限', 'admin']
+    ['review', '贡献审核'], ['uploads', '上传记录'], ['quota', '配额审核'],
+    ['proposals', '识别提案'], ['visits', '访问监控', 'admin'], ['users', '用户与权限', 'admin']
   ];
 
   function statHtml(num, label, sub) {
@@ -1150,6 +1307,9 @@
       state.adminTab === 'links' ? renderAdminLinks() :
       state.adminTab === 'feedback' ? renderAdminFeedback() :
       state.adminTab === 'review' ? renderAdminReview() :
+      state.adminTab === 'uploads' ? renderAdminUploads() :
+      state.adminTab === 'quota' ? renderAdminQuota() :
+      state.adminTab === 'proposals' ? renderAdminProposals() :
       state.adminTab === 'visits' ? renderAdminVisits() : renderAdminUsers();
     var roleTip = state.role === 'manager'
       ? '你是学生会成员：可以维护资料与处理审核，用户与访问统计仅管理员可见。'
@@ -1173,15 +1333,18 @@
   }
 
   function renderAdminFolders() {
+    if (!state.afExpanded) state.afExpanded = {};
     var rows = folderOptionRows().map(function (row) {
       var f = row.folder;
       var n = folderResourceCount(f.id);
       var kids = folderChildren(f.id).length;
       var scope = [f.grade, f.subject].filter(Boolean).join(' · ');
-      return '<tr>' +
+      var expanded = !!state.afExpanded[f.id];
+      var toggle = '<button class="btn btn-sm btn-icon af-toggle" data-action="af-toggle" data-id="' + esc(f.id) + '" title="展开 / 收起该文件夹的文件">' + (expanded ? '▾' : '▸') + '</button>';
+      var main = '<tr>' +
         '<td><div class="af-name" style="padding-left:' + (row.depth * 16) + 'px">' +
           (row.depth ? '<span class="af-branch">└</span>' : '') +
-          '<strong>' + esc(f.name) + '</strong></div>' +
+          toggle + '<strong>' + esc(f.name) + '</strong></div>' +
           '<div class="small muted" style="padding-left:' + (row.depth * 16 + (row.depth ? 12 : 0)) + 'px">' +
             esc(scope || '不限年级 / 科目') + '</div></td>' +
         '<td>' + (f.doc_type ? esc(f.doc_type) : '<span class="muted">不限类型</span>') + '</td>' +
@@ -1196,6 +1359,24 @@
             { action: 'delete-folder', label: '删除文件夹', danger: true }
           ]) +
         '</div></td></tr>';
+      if (!expanded) return main;
+      // 展开：列出该文件夹内的文件（标题 / 上传者 / 大小 / 时间）
+      var files = state.resources.filter(function (r) { return String(r.folder_id) === String(f.id); });
+      if (!files.length) {
+        return main + '<tr class="af-file-row-empty"><td></td><td colspan="4"><div class="small muted" style="padding:6px 0 6px 8px">（空文件夹）</div></td></tr>';
+      }
+      var fileRows = files.map(function (r) {
+        return '<tr class="af-file-row"><td></td><td colspan="4">' +
+          '<div class="af-file-line">' +
+            '<span class="af-file-title">' + esc(r.title) + '</span>' +
+            '<span class="small muted af-file-meta">' + esc(r.owner_name || '—') + ' · ' + esc(formatSize(r.file_size)) + ' · ' + esc(formatDate(r.created_at)) + '</span>' +
+            '<span class="af-file-acts">' +
+              '<button class="btn btn-sm" data-action="preview" data-id="' + esc(r.id) + '">预览</button>' +
+              '<button class="btn btn-sm" data-action="edit-resource" data-id="' + esc(r.id) + '">编辑</button>' +
+            '</span>' +
+          '</div></td></tr>';
+      }).join('');
+      return main + fileRows;
     }).join('');
 
     var emptyCount = state.folders.filter(function (f) {
@@ -1326,7 +1507,12 @@
     }).join('');
     var rows = state.visits.slice(0, 80).map(function (v) {
       return '<tr><td>' + esc(formatDateTime(v.created_at)) + '</td>' +
-        '<td>' + (v.email ? esc(v.email) : '<span class="muted">未登录访客</span>') + '</td>' +
+        '<td>' + (function () {
+          if (!v.email) return '<span class="muted">未登录访客</span>';
+          var m = (state.adminUsers || []).filter(function (u) { return u.email === v.email; })[0];
+          return avatarHtml(m ? m.user_id : '', m ? m.avatar_url : '', v.email) + esc(v.email) +
+            (m && m.display_name ? '<div class="small muted">' + esc(m.display_name) + '</div>' : '');
+        })() + '</td>' +
         '<td>' + esc(v.path || 'home') + '</td>' +
         '<td class="small muted">' + esc(shortUA(v.user_agent)) + '</td></tr>';
     }).join('');
@@ -1343,12 +1529,95 @@
       '</div>';
   }
 
+  function avatarHtml(userId, avatarUrl, label) {
+    var url = avatarUrl ? (state.avatarUrls[String(avatarUrl)] || '') : '';
+    if (!url) return '<span class="pf-avatar-ph">' + esc(String(label || '?').slice(0, 1)) + '</span>';
+    return '<img class="pf-avatar" src="' + esc(url) + '" alt="" />';
+  }
+
+  function roleBadge(role) {
+    return role === 'admin' ? '<span class="pill-admin">管理员</span>' :
+      role === 'manager' ? '<span class="pill-manager">学生会</span>' :
+        '<span class="pill-user">普通用户</span>';
+  }
+
+  function userLabelById(id) {
+    var uid = String(id || '');
+    var p = (state.adminUsers || []).filter(function (u) { return String(u.user_id) === uid; })[0];
+    return p ? { name: p.display_name || '', email: p.email || '', avatar: p.avatar_url || '' } :
+      { name: '', email: '', avatar: '' };
+  }
+
+  function renderAdminUploads() {
+    if (!window.AppAuth || !AppAuth.canEdit()) return '';
+    var rows = state.uploadLogs.slice(0, 200).map(function (l) {
+      var u = userLabelById(l.user_id);
+      var label = u.name || u.email || String(l.user_id).slice(0, 8);
+      return '<tr><td>' + esc(formatDateTime(l.created_at)) + '</td>' +
+        '<td>' + avatarHtml(l.user_id, u.avatar, label) + '<span>' + esc(label) + '</span>' +
+          (u.email && u.name ? '<div class="small muted">' + esc(u.email) + '</div>' : '') + '</td>' +
+        '<td>' + roleBadge(l.user_role) + '</td>' +
+        '<td>' + (l.is_public ? '<span class="st-ok">公开资料</span>' : '<span class="st-private">私密文件</span>') + '</td>' +
+        '<td>' + esc(l.file_title || '') + (l.file_name ? '<div class="small muted">' + esc(l.file_name) + '</div>' : '') + '</td>' +
+        '<td>' + esc(formatSize(l.file_size)) + '</td></tr>';
+    }).join('');
+    return '<div class="card panel"><h3 style="margin-top:0">上传记录 <span class="small muted">（谁 / 何时 / 上传了什么，只追加不可篡改）</span></h3>' +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>时间</th><th>上传者</th><th>身份</th><th>类型</th><th>资料</th><th>大小</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<p class="muted">还没有上传记录。新上传成功后会自动记在这里。</p>') + '</div>';
+  }
+
+  function renderAdminQuota() {
+    if (!window.AppAuth || !AppAuth.canEdit()) return '';
+    var rows = state.quotaRequests.map(function (q) {
+      var u = userLabelById(q.user_id);
+      var label = u.name || u.email || String(q.user_id).slice(0, 8);
+      var st = q.status === 'approved' ? '<span class="st-ok">已通过</span>' :
+        q.status === 'rejected' ? '<span class="st-bad">已驳回</span>' : '<span class="st-pending">待审核</span>';
+      var acts = q.status === 'pending'
+        ? '<button class="btn btn-sm btn-primary" data-action="quota-review" data-id="' + esc(q.id) + '" data-status="approved">通过</button>' +
+          '<button class="btn btn-sm btn-danger" data-action="quota-review" data-id="' + esc(q.id) + '" data-status="rejected">驳回</button>'
+        : '<span class="small muted">' + (q.reviewed_at ? esc(formatDateTime(q.reviewed_at)) : '') + '</span>';
+      return '<tr><td>' + avatarHtml(q.user_id, u.avatar, label) + '<span>' + esc(label) + '</span>' +
+          (u.email ? '<div class="small muted">' + esc(u.email) + '</div>' : '') + '</td>' +
+        '<td>' + esc(q.current_quota) + ' → <strong>' + esc(q.requested_quota) + '</strong></td>' +
+        '<td>' + esc(q.reason || '') + '</td><td>' + st + '</td>' +
+        '<td>' + esc(formatDateTime(q.created_at)) + '</td><td><div class="row-actions">' + acts + '</div></td></tr>';
+    }).join('');
+    return '<div class="card panel"><h3 style="margin-top:0">配额审核 <span class="small muted">（通过后自动写回该用户的私密文件上限）</span></h3>' +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>申请人</th><th>申请额度</th><th>理由</th><th>状态</th><th>申请时间</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<p class="muted">还没有扩容申请。</p>') + '</div>';
+  }
+
+  function renderAdminProposals() {
+    if (!window.AppAuth || !AppAuth.canEdit()) return '';
+    var rows = state.proposals.map(function (p) {
+      var u = userLabelById(p.proposer_id);
+      var label = u.name || p.proposer_name || u.email || String(p.proposer_id).slice(0, 8);
+      var qs = [];
+      try { qs = Array.isArray(p.questions) ? p.questions : JSON.parse(p.questions || '[]'); } catch (e) {}
+      var first = qs.length && qs[0] ? String(qs[0].stem || '').slice(0, 60) : '';
+      var st = p.status === 'approved' ? '<span class="st-ok">已通过</span>' :
+        p.status === 'rejected' ? '<span class="st-bad">已驳回</span>' : '<span class="st-pending">待审核</span>';
+      var acts = p.status === 'pending'
+        ? '<button class="btn btn-sm btn-primary" data-action="proposal-review" data-id="' + esc(p.id) + '" data-status="approved">通过并覆盖题库</button>' +
+          '<button class="btn btn-sm btn-danger" data-action="proposal-review" data-id="' + esc(p.id) + '" data-status="rejected">驳回</button>'
+        : '<span class="small muted">' + (p.reviewed_at ? esc(formatDateTime(p.reviewed_at)) : '') + '</span>';
+      return '<tr><td>' + esc(label) + (u.email ? '<div class="small muted">' + esc(u.email) + '</div>' : '') + '</td>' +
+        '<td>' + esc(p.resource_id) + '</td><td>' + (first ? esc(first) : '<span class="muted">' + qs.length + ' 题</span>') + '</td>' +
+        '<td>' + esc(qs.length) + ' 题</td><td>' + st + '</td><td>' + esc(formatDateTime(p.created_at)) + '</td>' +
+        '<td><div class="row-actions">' + acts + '</div></td></tr>';
+    }).join('');
+    return '<div class="card panel"><h3 style="margin-top:0">识别提案 <span class="small muted">（用户申请共享的重新识别结果；通过后覆盖该资料的云端题库）</span></h3>' +
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>提交人</th><th>资料 ID</th><th>首题预览</th><th>题数</th><th>状态</th><th>提交时间</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<p class="muted">还没有识别提案。</p>') + '</div>';
+  }
+
   function adminUserRows() {
     var map = {};
     state.adminUsers.forEach(function (p) {
       map[String(p.user_id)] = {
         user_id: String(p.user_id), email: p.email || "", name: p.display_name || "",
-        first: p.first_seen_at, last: p.last_seen_at, role: ""
+        first: p.first_seen_at, last: p.last_seen_at, role: "", avatar: p.avatar_url || ""
       };
     });
     (state.roles || []).forEach(function (r) {
@@ -1387,7 +1656,8 @@
         action = "<button class=\"btn btn-sm\" data-action=\"promote-manager\" data-id=\"" + esc(u.user_id) + "\" data-email=\"" + esc(u.email) + "\">设为学生会</button>" +
           "<button class=\"btn btn-sm\" data-action=\"transfer-admin\" data-id=\"" + esc(u.user_id) + "\" data-email=\"" + esc(u.email) + "\">转让管理员</button>";
       }
-      return "<tr><td><strong>" + esc(u.email || "（无邮箱）") + "</strong>" + (u.name ? "<div class=\"small muted\">" + esc(u.name) + "</div>" : "") + "</td>" +
+      return "<tr><td>" + avatarHtml(u.user_id, u.avatar_url, u.name || u.email || '?') +
+        "<strong>" + esc(u.email || "（无邮箱）") + "</strong>" + (u.name ? "<div class=\"small muted\">昵称：" + esc(u.name) + "</div>" : "") + "</td>" +
         "<td>" + esc(formatDate(u.first)) + "</td>" +
         "<td>" + esc(formatDateTime(u.last)) + "</td>" +
         "<td>" + identity + "</td>" +
@@ -1483,9 +1753,10 @@
     }).join('');
 
     return '<div class="page-head"><div><h1>我的文件</h1><p>这里的文件默认只有你自己能看到；点「贡献给所有人」才会进入审核，通过后才会出现在资料库。</p></div>' +
-        '<div class="head-actions"><button class="btn" data-action="pf-batch-upload">批量上传</button>' +
+        '<div class="head-actions"><button class="btn" data-action="quota-apply">申请扩容</button>' +
+        '<button class="btn" data-action="pf-batch-upload">批量上传</button>' +
         '<button class="btn btn-primary" data-action="pf-upload">＋ 上传文件</button></div></div>' +
-      '<div class="notice-bar">🔒 仅自己可见 · 每人最多 ' + PRIVATE_QUOTA + ' 个文件 · 单个文件不超过 ' + MAX_UPLOAD_MB + ' MB。' +
+      '<div class="notice-bar">🔒 仅自己可见 · 当前上限 ' + currentQuota() + ' 个文件 · 单个文件不超过 ' + MAX_UPLOAD_MB + ' MB。' +
         '想把资料分享给同学？上传后点「贡献给所有人」，管理员或学生会审核通过后全站可见。</div>' +
       '<div class="filter-bar" style="margin-top:14px"><div class="filter-row"><span class="filter-label">状态</span>' +
         '<div class="filter-chips">' + chips + '</div></div></div>' +
@@ -1495,10 +1766,98 @@
           '<button class="btn btn-primary" data-action="pf-upload">上传第一个文件</button></div>');
   }
 
+  function openQuotaForm() {
+    if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
+    var cur = currentQuota();
+    showModal(modalHead('申请扩容') +
+      '<form data-form="quota-request"><div class="modal-body">' +
+        '<p class="small muted" style="margin-top:0">当前私密文件上限 <strong>' + cur + '</strong> 个。提交理由后由管理员或学生会审核，通过后上限会自动更新。</p>' +
+        '<div class="form-field" style="margin-bottom:12px"><label>申请上限</label><select name="requested_quota">' +
+          [40, 60, 100, 200].filter(function (n) { return n > cur; }).map(function (n) {
+            return '<option value="' + n + '">' + n + ' 个</option>';
+          }).join('') + '</select></div>' +
+        '<div class="form-field" style="margin-bottom:12px"><label>申请理由（必填）</label>' +
+          '<textarea name="reason" rows="3" maxlength="500" required placeholder="例如：课程资料较多，需要保存更多扫描件"></textarea></div>' +
+        '<div class="small" id="quota-error" style="color:var(--danger,#c0392b)"></div>' +
+      '</div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button>' +
+        '<button type="submit" class="btn btn-primary">提交申请</button></div></form>');
+  }
+
+  async function submitQuotaForm(form) {
+    if (!state.session) { openLogin(); return; }
+    var fd = new FormData(form);
+    var reason = String(fd.get('reason') || '').trim();
+    var errEl = document.getElementById('quota-error');
+    if (!reason) { if (errEl) errEl.textContent = '请填写申请理由'; return; }
+    var r = await cloud.database.from('quota_requests').insert({
+      user_id: String(state.session.user.id),
+      current_quota: currentQuota(),
+      requested_quota: Number(fd.get('requested_quota')) || 40,
+      reason: reason,
+      status: 'pending'
+    }).select();
+    if (r.error || !r.data || !r.data.length) {
+      toast('提交失败：' + errMessage(r.error, '没有权限'), 'err');
+      if (errEl) errEl.textContent = '提交失败，请稍后重试';
+      return;
+    }
+    closeModal();
+    toast('申请已提交，等待审核', 'ok');
+  }
+
+  function openProfileForm() {
+    if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
+    var u = state.session.user || {};
+    var cur = state.myAvatar ? (state.avatarUrls[String(state.myAvatar)] || '') : '';
+    showModal(modalHead('个人资料 · 头像') +
+      '<form data-form="avatar-upload"><div class="modal-body">' +
+        (cur ? '<div style="margin-bottom:12px"><img class="pf-avatar big" src="' + esc(cur) + '" alt="" /></div>' : '') +
+        '<p class="small muted" style="margin-top:0">' + esc(u.email || u.name || '当前账号') +
+          '　·　昵称取登录账号显示名；头像上传到 shared/&lt;uid&gt;/avatar/，其他登录用户可见。只保存存储路径，显示时临时换取签名链接。</p>' +
+        '<div class="form-field" style="margin-bottom:12px"><label>选择图片（JPG / PNG / WEBP，最大 2 MB）</label>' +
+          '<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" required /></div>' +
+        '<div class="small" id="avatar-error" style="color:var(--danger,#c0392b)"></div>' +
+      '</div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button>' +
+        '<button type="submit" class="btn btn-primary">保存头像</button></div></form>');
+  }
+
+  async function submitAvatarForm(form) {
+    if (!state.session) { openLogin(); return; }
+    var errEl = document.getElementById('avatar-error');
+    function fail(m) { if (errEl) errEl.textContent = m; toast(m, 'err'); }
+    var input = form.querySelector('input[type="file"]');
+    var file = input && input.files && input.files[0];
+    if (!file) return fail('请选择图片');
+    if (file.size > 2 * 1024 * 1024) return fail('图片超过 2 MB');
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) return fail('只支持 JPG / PNG / WEBP 图片');
+    var ext = /png/i.test(file.type) ? '.png' : /webp/i.test(file.type) ? '.webp' : '.jpg';
+    var safeName = 'avatar_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8) + ext;
+    var path = cloud.storage.sharedPath(state.session.user.id, 'avatar/' + safeName);
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      var up = await cloud.storage.upload(path, file, { contentType: file.type, upsert: false });
+      if (up.error) throw new Error(errMessage(up.error, '上传失败'));
+      var r = await cloud.database.from('profiles')
+        .update({ avatar_url: path }).eq('user_id', String(state.session.user.id)).select();
+      if (r.error || !r.data || !r.data.length) {
+        await cloud.database.from('profiles').insert({ user_id: String(state.session.user.id), avatar_url: path });
+      }
+      state.myAvatar = path;
+      await loadAvatarUrls();
+      closeModal();
+      toast('头像已保存', 'ok');
+      render();
+    } catch (e) {
+      fail(e.message || '保存失败');
+      if (btn) btn.disabled = false;
+    }
+  }
+
   function openPrivateUploadForm() {
     if (!state.session) { toast('请先登录后再上传', 'err'); openLogin(); return; }
-    if ((state.privateFiles || []).length >= PRIVATE_QUOTA) {
-      toast('私密文件已达上限（' + PRIVATE_QUOTA + ' 个），可以先删除一些，或把资料贡献出去', 'err');
+    if ((state.privateFiles || []).length >= currentQuota()) {
+      toast('私密文件已达上限（' + currentQuota() + ' 个），可以先删除一些，或把资料贡献出去', 'err');
       return;
     }
     showModal(
@@ -1533,7 +1892,7 @@
     if (!file) return fail('请选择要上传的文件');
     if (!file.size) return fail('这个文件是空的，请重新选择');
     if (file.size > MAX_UPLOAD_BYTES) return fail('文件 ' + formatSize(file.size) + ' 超过单个文件上限 ' + MAX_UPLOAD_MB + ' MB');
-    if ((state.privateFiles || []).length >= PRIVATE_QUOTA) return fail('私密文件已达上限（' + PRIVATE_QUOTA + ' 个）');
+    if ((state.privateFiles || []).length >= currentQuota()) return fail('私密文件已达上限（' + currentQuota() + ' 个）');
 
     var title = String(fd.get('title') || '').trim() || String(file.name).replace(/\.[^.]+$/, '');
     var extMatch = String(file.name).match(/\.([a-zA-Z0-9]{1,12})$/);
@@ -1563,6 +1922,7 @@
         try { await cloud.storage.remove([path]); } catch (e2) {}
         throw new Error(errMessage(ins.error, '保存记录失败'));
       }
+      await logUpload(file, false, (ins.data && ins.data[0] && ins.data[0].id) || '', '', title);
       closeModal();
       toast('已上传，只有你自己能看到', 'ok');
       await loadMyFiles();
@@ -1577,8 +1937,8 @@
   // ---------- 批量 / 整个文件夹上传 ----------
   function openBatchUpload(mode) {
     if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
-    if (mode === 'private' && (state.privateFiles || []).length >= PRIVATE_QUOTA) {
-      toast('私密文件已达上限（' + PRIVATE_QUOTA + ' 个）', 'err'); return;
+    if (mode === 'private' && (state.privateFiles || []).length >= currentQuota()) {
+      toast('私密文件已达上限（' + currentQuota() + ' 个）', 'err'); return;
     }
     var isPublic = mode === 'public';
     if (isPublic && !canEdit()) { toast('仅管理员或学生会可批量上传公开资料', 'err'); return; }
@@ -1648,8 +2008,8 @@
 
     var over = files.filter(function (f) { return f.size > MAX_UPLOAD_BYTES; });
     if (over.length) return fail(over.length + ' 个文件超过 ' + MAX_UPLOAD_MB + ' MB（如 ' + over[0].name + '），请先压缩或单独上传');
-    if (!isPublic && (state.privateFiles || []).length + files.length > PRIVATE_QUOTA) {
-      return fail('私密文件将超过上限（' + PRIVATE_QUOTA + ' 个），本次 ' + files.length + ' 个请分批上传或先删除一些');
+    if (!isPublic && (state.privateFiles || []).length + files.length > currentQuota()) {
+      return fail('私密文件将超过上限（' + currentQuota() + ' 个），本次 ' + files.length + ' 个请分批上传或先删除一些');
     }
 
     var docType = String(fd.get('doc_type') || '其他资料');
@@ -1694,6 +2054,7 @@
             try { await cloud.storage.remove([path]); } catch (e2) {}
             throw new Error(errMessage(ins.error, '保存失败'));
           }
+          await logUpload(f, true, ins.data[0].id, folderId, title);
         } else {
           var ins2 = await cloud.database.from('private_files').insert({
             title: title, file_name: f.name, file_path: path, file_size: f.size,
@@ -1706,6 +2067,7 @@
             try { await cloud.storage.remove([path]); } catch (e2) {}
             throw new Error(errMessage(ins2.error, '保存失败'));
           }
+          await logUpload(f, false, (ins2.data && ins2.data[0] && ins2.data[0].id) || '', '', title);
         }
         ok++;
       } catch (e) { failedNames.push(f.name + '（' + (e.message || '失败') + '）'); }
@@ -2031,6 +2393,7 @@
         '<td>' + esc(r.owner_name || '—') + '</td>' +
         '<td>' + esc(r.file_name) + '<div class="small muted">' + esc(formatSize(r.file_size)) + '</div></td>' +
         '<td>' + esc(r.status === 'draft' ? '草稿' : '公开') + (r.review_status === '待审核' ? '<div class="small muted">待审核</div>' : '') + '</td>' +
+        '<td class="small muted" style="white-space:nowrap">' + esc(formatDate(r.created_at)) + '</td>' +
         '<td><div class="row-actions">' +
           '<button class="btn btn-sm" data-action="preview" data-id="' + esc(r.id) + '">预览</button>' +
           '<button class="btn btn-sm" data-action="edit-resource" data-id="' + esc(r.id) + '">编辑</button>' +
@@ -2039,7 +2402,7 @@
     }).join('');
     return '<div class="card panel"><div class="page-head" style="margin-bottom:14px"><div class="small muted">资料由管理员统一上传维护，上传后立即公开；这里可以编辑和清理。</div>' +
       '<div class="row-actions"><button class="btn" data-action="batch-upload">批量上传</button><button class="btn btn-primary" data-action="new-resource">+ 新增资料</button></div></div>' +
-      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>类型</th><th>标题</th><th>资料类型</th><th>上传者</th><th>文件</th><th>状态</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
+      (rows ? '<div class="table-wrap"><table class="data"><thead><tr><th>类型</th><th>标题</th><th>资料类型</th><th>上传者</th><th>文件</th><th>状态</th><th>时间</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>' :
         '<div class="empty"><div class="big">📁</div><h3>还没有资料</h3><p>点击“新增资料”上传第一份文件。</p></div>') + '</div>';
   }
 
@@ -2054,6 +2417,7 @@
       var downBtn = '<button class="btn btn-sm btn-icon" data-action="subject-down" data-id="' + esc(s.id) + '" title="下移"' + (idx === sibs.length ? ' disabled' : '') + '>↓</button>';
       return '<tr><td>' + esc(s.grade) + '</td><td>' + esc(s.name) + '</td><td>' + esc(idx) + ' / ' + sibs.length + '</td><td><div class="row-actions">' +
         upBtn + downBtn +
+        '<button class="btn btn-sm" data-action="rename-subject" data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '" data-grade="' + esc(s.grade) + '">重命名</button>' +
         '<button class="btn btn-sm btn-danger" data-action="delete-subject" data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '" data-grade="' + esc(s.grade) + '">删除</button>' +
         '</div></td></tr>';
     }).join('');
@@ -2535,6 +2899,7 @@
         await cloud.database.from('resources').insert(Object.assign(payload, { owner_name: state.session.user.name || state.session.user.email || '用户' })).select();
       if (r.error) throw new Error(errMessage(r.error, '保存失败'));
       if (!r.data || !r.data.length) throw new Error('保存失败：没有权限或记录不存在');
+      if (file) await logUpload(file, true, r.data[0].id, payload.folder_id, title);
       closeModal();
       await loadResources();
       render();
@@ -3144,7 +3509,8 @@
     if (action === 'link-top') { await moveLink(el.dataset.id, 'top'); return; }
     if (action === 'link-up') { await moveLink(el.dataset.id, 'up'); return; }
     if (action === 'link-down') { await moveLink(el.dataset.id, 'down'); return; }
-    if (action === 'go') { if (el.dataset.view === 'myfiles' && !state.session) { toast('请先登录后查看我的文件', 'err'); openLogin(); return; } state.view = el.dataset.view; state.keyword = ''; state.grade = '大一'; state.subject = '全部'; state.folderId = null; state.select = false; state.picked = {}; closeNav(); syncSearchInput(); render(); return; }
+    if (action === 'go') { if (el.dataset.view === 'myfiles' && !state.session) { toast('请先登录后查看我的文件', 'err'); openLogin(); return; } pushNav(); state.view = el.dataset.view; state.keyword = ''; state.grade = '全部'; state.subject = '全部'; state.folderId = null; state.select = false; state.picked = {}; closeNav(); syncSearchInput(); render(); return; }
+    if (action === 'nav-back') { navBack(); return; }
     if (action === 'clear-search') { state.keyword = ''; state.select = false; state.picked = {}; syncSearchInput(); render(); return; }
     if (action === 'batch-toggle') { setSelectMode(!state.select); return; }
     if (action === 'batch-exit') { setSelectMode(false); return; }
@@ -3160,6 +3526,11 @@
     if (action === 'pin-folder') { await reorderFolder(el.dataset.id, 'top'); return; }
     if (action === 'up-folder') { await reorderFolder(el.dataset.id, 'up'); return; }
     if (action === 'down-folder') { await reorderFolder(el.dataset.id, 'down'); return; }
+    if (action === 'af-toggle') {
+      if (!state.afExpanded) state.afExpanded = {};
+      state.afExpanded[el.dataset.id] = !state.afExpanded[el.dataset.id];
+      render(); return;
+    }
     if (action === 'clean-empty-folders') { await cleanEmptyFolders(); return; }
     if (action === 'login') { openLogin(); return; }
     if (action === 'signout') { await signOut(); return; }
@@ -3171,6 +3542,31 @@
     // 我的文件（私密）
     if (action === 'pf-upload') { openPrivateUploadForm(); return; }
     if (action === 'pf-batch-upload') { openBatchUpload('private'); return; }
+    if (action === 'profile-settings') { openProfileForm(); return; }
+    if (action === 'quota-apply') { openQuotaForm(); return; }
+    if (action === 'quota-review') {
+      if (!window.AppAuth || !AppAuth.canEdit()) { toast('没有权限', 'err'); return; }
+      if (!confirm('确定' + (el.dataset.status === 'approved' ? '通过' : '驳回') + '这份扩容申请？')) return;
+      var qr = await cloud.database.from('quota_requests')
+        .update({ status: el.dataset.status, reviewed_by: String(state.session.user.id), reviewed_at: new Date().toISOString() })
+        .eq('id', el.dataset.id).select();
+      if (qr.error || !qr.data || !qr.data.length) toast('操作失败：' + errMessage(qr.error, '没有权限'), 'err');
+      else { toast('已' + (el.dataset.status === 'approved' ? '通过' : '驳回'), 'ok'); await loadStaffInsights(); render(); }
+      return;
+    }
+    if (action === 'proposal-review') {
+      if (!window.AppAuth || !AppAuth.canEdit()) { toast('没有权限', 'err'); return; }
+      var warn = el.dataset.status === 'approved'
+        ? '通过后这份识别结果会覆盖该资料的云端共享题库，确定继续？'
+        : '确定驳回这份识别提案？';
+      if (!confirm(warn)) return;
+      var pr = await cloud.database.from('quiz_proposals')
+        .update({ status: el.dataset.status, reviewed_by: String(state.session.user.id), reviewed_at: new Date().toISOString() })
+        .eq('id', el.dataset.id).select();
+      if (pr.error || !pr.data || !pr.data.length) toast('操作失败：' + errMessage(pr.error, '没有权限'), 'err');
+      else { toast('已' + (el.dataset.status === 'approved' ? '通过并覆盖题库' : '驳回'), 'ok'); await loadStaffInsights(); render(); }
+      return;
+    }
     if (action === 'myfiles-filter') { state.myFileFilter = el.dataset.filter || 'all'; render(); return; }
     if (action === 'pf-preview' || action === 'review-preview') { await openPrivatePreview(el.dataset.id); return; }
     if (action === 'pf-download') { await downloadPrivateFile(el.dataset.id); return; }
@@ -3188,7 +3584,7 @@
     if (action === 'grade') { state.grade = el.dataset.name; state.subject = '全部'; state.folderId = null; render(); return; }
     if (action === 'subject') { state.subject = el.dataset.name; state.folderId = null; render(); return; }
     if (action === 'new-folder') { openFolderForm(null); return; }
-    if (action === 'open-folder') { state.folderId = el.dataset.id; render(); return; }
+    if (action === 'open-folder') { pushNav(); state.folderId = el.dataset.id; render(); return; }
     if (action === 'folder-root') { state.folderId = null; render(); return; }
     if (action === 'rename-folder') { openFolderForm(el.dataset.id); return; }
     if (action === 'delete-folder') { await deleteFolder(el.dataset.id); return; }
@@ -3255,7 +3651,14 @@
     }
     if (action === 'admin-tab') {
       state.adminTab = el.dataset.tab;
-      if (state.adminTab === 'visits' || state.adminTab === 'users') await loadAdminInsights();
+      if (state.adminTab === 'visits' || state.adminTab === 'users') {
+        await loadAdminInsights();
+        await loadAvatarUrls();
+      }
+      if (state.adminTab === 'uploads' || state.adminTab === 'quota' || state.adminTab === 'proposals') {
+        await loadStaffInsights();
+        await loadAvatarUrls();
+      }
       render();
       return;
     }
@@ -3333,6 +3736,7 @@
     }
     if (action === 'subject-up') { await moveSubject(el.dataset.id, 'up'); return; }
     if (action === 'subject-down') { await moveSubject(el.dataset.id, 'down'); return; }
+    if (action === 'rename-subject') { await renameSubject(el.dataset.id, el.dataset.name, el.dataset.grade); return; }
     if (action === 'delete-subject') {
       if (!canEdit()) { toast('只有管理员或学生会可以维护科目', 'err'); return; }
       var used = state.resources.some(function (r) { return r.subject === el.dataset.name && r.grade === el.dataset.grade; });
@@ -3444,7 +3848,9 @@
     if (!form) return;
     e.preventDefault();
     if (form.dataset.form === 'feedback') await submitFeedbackForm(form);
-    else if (form.dataset.form === 'private-upload') await submitPrivateUpload(form);
+    else     if (form.dataset.form === 'private-upload') await submitPrivateUpload(form);
+    else if (form.dataset.form === 'avatar-upload') await submitAvatarForm(form);
+    else if (form.dataset.form === 'quota-request') await submitQuotaForm(form);
     else if (form.dataset.form === 'batch-upload') await submitBatchUpload(form);
     else if (form.dataset.form === 'private-rename') await submitPrivateRename(form);
     else if (form.dataset.form === 'review-approve') await submitReviewApprove(form);

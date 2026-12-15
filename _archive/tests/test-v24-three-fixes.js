@@ -33,7 +33,7 @@ check('提交函数存在', /async function submitBatchUpload\(form\)/.test(APP)
 check('文件按 name+size+lastModified 去重', /lastModified/.test(APP) && /seen\[k\]/.test(APP));
 check('过滤不支持的格式', /SUPPORTED_BATCH_EXT/.test(APP));
 check('单文件大小上限校验', /f\.size > MAX_UPLOAD_BYTES/.test(APP));
-check('私密名额上限校验', /state\.privateFiles.*length \+ files\.length > PRIVATE_QUOTA/.test(APP));
+check('私密名额上限校验', /state\.privateFiles.*length \+ files\.length > (?:PRIVATE_QUOTA|currentQuota\(\))/.test(APP));
 check('逐个上传带进度', /正在上传/.test(APP) && /batch-bar/.test(APP));
 check('管理后台有批量上传入口', /data-action="batch-upload"/.test(APP));
 check('我的文件有批量上传入口', /data-action="pf-batch-upload"/.test(APP));
