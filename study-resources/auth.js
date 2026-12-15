@@ -22,6 +22,8 @@
     session: null,
     role: '',        // '' | 'manager' | 'admin'
     roleUserId: '',  // 角色对应的用户，避免串号
+    profileName: '', // profiles.display_name（用户自设昵称，优先于账号名显示）
+    unreadNotices: 0, // 顶栏通知角标（子页面没有 app.js，用 RPC 取）
     pendingOtp: null,
     tab: 'login',
     loading: false
@@ -144,7 +146,32 @@
       state.session = s && s.data ? s.data : null;
     } catch (e) { state.session = null; }
     await fetchRole(state.session);
+    await loadProfileName();
+    await loadUnreadNotices();
     return state.session;
+  }
+
+  // 未读通知数（通知中心增量 SQL 提供 RPC；未执行时静默为 0）
+  async function loadUnreadNotices() {
+    state.unreadNotices = 0;
+    if (!state.session || !cloud) return;
+    try {
+      var r = await cloud.database.rpc('notification_unread_count');
+      var n = r && !r.error ? r.data : 0;
+      if (Array.isArray(n)) n = n[0] != null ? n[0] : 0;
+      state.unreadNotices = Number(n) || 0;
+    } catch (e) { state.unreadNotices = 0; }
+  }
+
+  // 读取用户自设昵称（个人资料里的 display_name）；失败时回退到账号名
+  async function loadProfileName() {
+    state.profileName = '';
+    var u = state.session && state.session.user;
+    if (!u || !cloud) return;
+    try {
+      var r = await cloud.database.from('profiles').select('display_name').eq('user_id', String(u.id));
+      if (!r.error && r.data && r.data[0]) state.profileName = String(r.data[0].display_name || '');
+    } catch (e) {}
   }
 
   async function refresh() {
@@ -269,6 +296,8 @@
         state.pendingOtp = null;
       }
       await fetchRole(state.session);
+      await loadProfileName();
+      await loadUnreadNotices();
       closeModal();
       toast(state.tab === 'register' ? '注册成功，已自动登录' : '登录成功', 'ok');
       var cb = onSuccess;
@@ -290,13 +319,15 @@
   async function signOut() {
     try { if (cloud) await cloud.auth.signOut(); } catch (e) {}
     state.session = null;
+    state.profileName = '';
+    state.unreadNotices = 0;
     resetRole();
   }
 
   function userLabel() {
     var u = state.session && state.session.user;
     if (!u) return '';
-    return u.name || u.email || u.phone || '已登录用户';
+    return state.profileName || u.name || u.email || u.phone || '已登录用户';
   }
 
   // 用户区：登录/注册按钮，或「角色 · 昵称 + 退出」
@@ -309,8 +340,13 @@
     }
     var label = userLabel();
     var role = roleLabel();
+    var home = link('./');
+    var unread = state.unreadNotices || 0;
     el.innerHTML = '<span class="user-chip' + (role ? ' badge-admin' : '') + '" title="' + esc(label) + '">' +
       esc((role ? role + ' · ' : '') + label) + '</span>' +
+      '<a class="btn btn-sm" href="' + esc(home + '#notices') + '" title="我的通知" style="text-decoration:none">通知' +
+        (unread ? '<span class="pop-num">' + unread + '</span>' : '') + '</a>' +
+      '<a class="btn btn-sm" href="' + esc(home + '#profile') + '" title="个人中心" style="text-decoration:none">个人中心</a>' +
       '<button class="btn btn-sm" data-auth-action="signout">退出</button>';
   }
 
@@ -364,10 +400,94 @@
     renderUserArea: renderUserArea,
     link: link,
     applyShareLinks: applyShareLinks,
+    loadUnreadNotices: loadUnreadNotices,
     toast: toast,
     esc: esc,
     errMessage: errMessage,
     _onLogin: null,
     _onChange: null
   };
+
+  // ---------- 子页面顶栏（错题本 / 答题页） ----------
+  // index.html 由 app.js 处理导航；这里只在没有 #app 的两个子页面生效，
+  // 保证三页使用同一套导航项、同一个搜索框，避免「进错题本后半段菜单消失」。
+  (function initSubpageNav() {
+    if (document.getElementById('app')) return;
+    function setup() {
+      function homeHref() { return link('./'); }
+      function applyHashLinks() {
+        document.querySelectorAll('[data-nav-hash]').forEach(function (el) {
+          var h = el.getAttribute('data-nav-hash');
+          el.setAttribute('href', h && h !== 'home' ? homeHref() + '#' + h : homeHref());
+        });
+        document.querySelectorAll('[data-share-link]').forEach(function (el) {
+          var p = el.getAttribute('data-share-link');
+          if (p && p.indexOf('#') < 0) el.setAttribute('href', link(p));
+        });
+      }
+      function closePops() {
+        document.querySelectorAll('.pop-menu.open').forEach(function (m) { m.classList.remove('open'); });
+        document.querySelectorAll('[data-action="pop"]').forEach(function (b) {
+          b.setAttribute('aria-expanded', 'false');
+          b.classList.remove('open');
+        });
+      }
+      function applyRole() {
+        var ok = !!(window.AppAuth && window.AppAuth.canEdit && window.AppAuth.canEdit());
+        document.querySelectorAll('.staff-only').forEach(function (el) { el.style.display = ok ? '' : 'none'; });
+      }
+      function goSearch(v) {
+        var base = homeHref();
+        var sep = base.indexOf('?') >= 0 ? '&' : '?';
+        location.href = base + sep + 'q=' + encodeURIComponent(v) + '#library';
+      }
+      applyHashLinks();
+      applyRole();
+      document.addEventListener('click', function (e) {
+        var el = e.target.closest && e.target.closest('[data-action]');
+        if (el) {
+          var a = el.getAttribute('data-action');
+          if (a === 'toggle-nav') {
+            var nav = document.getElementById('main-nav');
+            if (nav) {
+              var open = !nav.classList.contains('open');
+              nav.classList.toggle('open', open);
+              var t = document.getElementById('nav-toggle');
+              if (t) t.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+            return;
+          }
+          if (a === 'pop') {
+            var menu = document.getElementById(el.getAttribute('data-pop'));
+            var willOpen = menu && !menu.classList.contains('open');
+            closePops();
+            if (willOpen && menu) {
+              menu.classList.add('open');
+              el.setAttribute('aria-expanded', 'true');
+              if (el.id === 'nav-more') el.classList.add('open');
+              var r = el.getBoundingClientRect();
+              var mw = menu.offsetWidth || 160;
+              var mh = menu.offsetHeight || 130;
+              var left = Math.min(Math.max(8, r.left), window.innerWidth - mw - 8);
+              var top = r.bottom + 6;
+              if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 6);
+              menu.style.left = Math.round(left) + 'px';
+              menu.style.top = Math.round(top) + 'px';
+            }
+            return;
+          }
+        }
+        if (!el || !e.target.closest('.pop-menu')) closePops();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closePops();
+        if (e.key === 'Enter' && e.target && e.target.id === 'global-search') {
+          e.preventDefault();
+          goSearch(String(e.target.value || '').trim());
+        }
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
+    else setup();
+  })();
 })();

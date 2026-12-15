@@ -45,7 +45,7 @@ console.log('\n=== [3] 邮箱 JWT 兜底 ===');
 check('auth.js 有 emailOf 函数', /function emailOf\(session\)/.test(AUTH));
 check('emailOf 已导出', /emailOf: emailOf/.test(AUTH));
 check('trackPresence 使用 emailOf', /AppAuth\.emailOf\(state\.session\)/.test(APP));
-check('profiles 写入用 email 变量', /update\(\{ email: email \|\| null/.test(APP));
+check('profiles 写入用 email 变量', /var email = .*AppAuth\.emailOf/.test(APP) && /email: email \|\| null/.test(APP));
 
 // 行为测试：用构造 JWT 验证 emailOf 解析
 function b64url(obj) {

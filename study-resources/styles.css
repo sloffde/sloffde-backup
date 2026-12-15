@@ -881,3 +881,55 @@ table.data .row-actions .btn { white-space: nowrap; }
   cursor: pointer; color: var(--text, #102a43); font-family: inherit;
 }
 .ai-fetch-chip:hover { border-color: var(--teal-700, #0f766e); color: var(--teal-700, #0f766e); }
+
+/* ===== 我的收藏夹页面（单层分组） ===== */
+.fav-page-head { margin: 4px 0 12px; }
+.fav-tabs { align-items: center; }
+.fav-tabs .fav-new-btn { margin-left: auto; }
+.fav-tab-edit { margin-left: 4px; opacity: .55; font-weight: 400; padding: 0 2px; border-radius: 4px; cursor: pointer; }
+.fav-tab-edit:hover { opacity: 1; color: var(--teal-800); background: var(--teal-soft); }
+.fav-stem { font-weight: 600; line-height: 1.6; word-break: break-word; }
+.fav-ans { margin-top: 4px; color: var(--teal-700); font-size: 13.5px; }
+.fav-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.fav-move-sel { font-size: 12px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); max-width: 170px; }
+/* 答题页：收藏选分组弹窗 */
+.fav-pick-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; max-height: 240px; overflow: auto; }
+.fav-pick-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.fav-pick-item:hover { border-color: var(--teal-300); }
+.fav-pick-item.active { border-color: var(--teal-700); background: var(--teal-soft); }
+.fav-pick-item input { margin: 0; }
+.fav-new-row { display: flex; gap: 6px; margin-top: 8px; }
+.fav-new-row input { flex: 1; min-width: 0; }
+
+/* ===== 个人中心页面（头像第一行 → 昵称 / 生日 / 年级 / 专业） ===== */
+.profile-panel { max-width: 720px; padding: 20px 22px; }
+.profile-avatar-row {
+  display: flex; align-items: center; gap: 18px; padding-bottom: 18px;
+  border-bottom: 1px solid var(--border); margin-bottom: 18px;
+}
+.pf-avatar.big, .pf-avatar-ph.big { width: 88px; height: 88px; font-size: 22px; border-radius: 50%; }
+.profile-avatar-main { min-width: 0; }
+.profile-avatar-main input[type="file"] { font-size: 13px; }
+.profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.profile-fields .form-field { min-width: 0; }
+.profile-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--border); }
+@media (max-width: 620px) { .profile-fields { grid-template-columns: 1fr; } .profile-avatar-row { flex-direction: column; align-items: flex-start; } }
+
+/* ===== 通知中心 ===== */
+.nt-list { display: flex; flex-direction: column; gap: 10px; }
+.nt-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.nt-card.unread { border-left: 3px solid var(--teal-700); background: var(--teal-soft); }
+.nt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nt-head strong { font-size: 15px; }
+.nt-kind { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; background: var(--surface-soft); color: var(--muted); }
+.nt-review { background: var(--teal-soft); color: var(--teal-800); }
+.nt-quota { background: var(--amber-soft, #fff4d6); color: #8a5a00; }
+.nt-proposal { background: #e8f0ff; color: #24509a; }
+.nt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-left: auto; }
+.nt-body { margin-top: 8px; font-size: 13.5px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+.nt-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.nt-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.user-area .btn .pop-num { margin-left: 4px; }
+
+/* ===== 后台：通知管理 ===== */
+#notify-recipients-field select[multiple] { min-height: 110px; }

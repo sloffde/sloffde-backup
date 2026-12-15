@@ -60,10 +60,22 @@
     visibleIds: [],
     profileQuota: 0,
     myAvatar: '',
+    myName: '',
     avatarUrls: {},
     uploadLogs: [],
     quotaRequests: [],
-    proposals: []
+    proposals: [],
+    myFavs: [],
+    favGroups: [],
+    favFilter: 'all',
+    myBirthday: '',
+    myGrade: '',
+    myMajor: '',
+    notifications: [],
+    notifyFilter: 'all',
+    notifyRecipients: [],
+    notifySent: [],
+    notifyScope: 'all'
   };
 
   var EXTS = {
@@ -274,8 +286,12 @@
     await loadMyFiles();
     await loadReviewQueue();
     await loadMyProfile();
+    await loadMyFavorites();
     await loadAdminInsights();
     await loadStaffInsights();
+    await loadMyNotifications();
+    await loadNotifyRecipients();
+    await loadNotifySent();
     await loadAvatarUrls();
     render();
   }
@@ -325,13 +341,72 @@
     state.adminUsers = pf.error ? [] : (pf.data || []);
   }
 
-  // 读取当前用户资料：配额与头像路径
+  // 读取当前用户资料：配额、昵称与头像路径
   async function loadMyProfile() {
     if (!state.session) return;
     var r = await cloud.database.from('profiles').select('*').eq('user_id', String(state.session.user.id));
     var p = (!r.error && r.data && r.data[0]) || null;
     state.profileQuota = p ? Number(p.private_quota || 0) : 0;
     state.myAvatar = p ? String(p.avatar_url || '') : '';
+    state.myName = p ? String(p.display_name || '') : '';
+    state.myBirthday = p ? String(p.birthday || '').slice(0, 10) : '';
+    state.myGrade = p ? String(p.grade || '') : '';
+    state.myMajor = p ? String(p.major || '') : '';
+  }
+
+  // ---------- 通知中心 ----------
+  // 我的通知（仅本人可读；已读状态存云端，跨设备一致）
+  async function loadMyNotifications() {
+    if (!state.session) { state.notifications = []; return; }
+    try {
+      var r = await cloud.database.from('notifications').select('*')
+        .eq('user_id', String(state.session.user.id)).order('created_at', { ascending: false });
+      state.notifications = (!r.error && Array.isArray(r.data)) ? r.data : [];
+    } catch (e) { state.notifications = []; }
+  }
+
+  function unreadNoticeCount() {
+    return (state.notifications || []).filter(function (n) { return !n.read_at; }).length;
+  }
+
+  // 私发收件人候选（只有 admin / manager 能拿到）
+  async function loadNotifyRecipients() {
+    if (!canEdit()) { state.notifyRecipients = []; return; }
+    try {
+      var r = await cloud.database.rpc('notify_recipients');
+      state.notifyRecipients = (!r.error && Array.isArray(r.data)) ? r.data : [];
+    } catch (e) { state.notifyRecipients = []; }
+  }
+
+  // 统一走 RPC：客户端没有 notifications 的 INSERT/UPDATE 权限，不能伪造通知或已读
+  async function notifyRpc(name, args) {
+    try {
+      var r = await cloud.database.rpc(name, args || {});
+      return (!r.error && r.data != null) ? r.data : 0;
+    } catch (e) { return 0; }
+  }
+
+  // 审核界面直接反馈：审核动作成功后调用，失败不影响审核主流程
+  async function sendReviewNotice(uid, title, body, kind, refType, refId) {
+    if (!uid) return;
+    await notifyRpc('notify_send', {
+      p_title: title, p_body: body || '', p_kind: kind || 'review',
+      p_user_ids: [String(uid)], p_ref_type: refType || null, p_ref_id: refId == null ? null : String(refId)
+    });
+  }
+
+  // 我的收藏夹（仅本人可见）：收藏 + 单层分组
+  async function loadMyFavorites() {
+    if (!state.session) { state.myFavs = []; state.favGroups = []; return; }
+    try {
+      var uid = String(state.session.user.id);
+      var f = await cloud.database.from('favorites').select('*')
+        .eq('user_id', uid).order('created_at', { ascending: false });
+      state.myFavs = (!f.error && Array.isArray(f.data)) ? f.data : [];
+      var g = await cloud.database.from('favorite_groups').select('*')
+        .eq('user_id', uid).order('created_at', { ascending: true });
+      state.favGroups = (!g.error && Array.isArray(g.data)) ? g.data : [];
+    } catch (e) { state.myFavs = []; state.favGroups = []; }
   }
 
   // 私密文件上限：优先读 profiles.private_quota（配额审核通过后自动更新），缺省回落全局常量
@@ -409,13 +484,18 @@
     var email = (window.AppAuth && AppAuth.emailOf) ? AppAuth.emailOf(state.session) : (u.email || '');
     var name = u.name || '';
     try {
-      var up = await cloud.database.from('profiles')
-        .update({ email: email || null, display_name: name || null, last_seen_at: nowIso })
-        .eq('user_id', String(u.id)).select();
-      if (!up.error && up.data && up.data.length) { await loadMyProfile(); return; }
-      await cloud.database.from('profiles').insert({
-        user_id: String(u.id), email: email || null, display_name: name || null
-      });
+      // 昵称以用户自己设置的 display_name 为准：已有昵称不覆盖，只在缺失时用登录账号名补默认
+      var cur = await cloud.database.from('profiles').select('display_name').eq('user_id', String(u.id));
+      var row = (!cur.error && cur.data && cur.data[0]) || null;
+      if (!row) {
+        await cloud.database.from('profiles').insert({
+          user_id: String(u.id), email: email || null, display_name: name || null, last_seen_at: nowIso
+        });
+      } else {
+        var patch = { email: email || null, last_seen_at: nowIso };
+        if (!row.display_name && name) patch.display_name = name;
+        await cloud.database.from('profiles').update(patch).eq('user_id', String(u.id)).select();
+      }
       await loadMyProfile();
     } catch (e) {}
   }
@@ -441,7 +521,17 @@
     state.linksOpen = false;
     state.privateFiles = [];
     state.reviewFiles = [];
-    if (state.view === "admin" || state.view === "myfiles") state.view = "home";
+    state.myFavs = [];
+    state.favGroups = [];
+    state.myAvatar = '';
+    state.myName = '';
+    state.myBirthday = '';
+    state.myGrade = '';
+    state.myMajor = '';
+    state.notifications = [];
+    state.notifyRecipients = [];
+    state.notifySent = [];
+    if (state.view === "admin" || state.view === "myfiles" || state.view === "profile" || state.view === "notices") state.view = "home";
     await loadResources();
     await loadFolders();
     await loadAnnouncements();
@@ -456,13 +546,15 @@
   function renderUserArea() {
     var u = state.session && state.session.user;
     if (!u) return '<button class="btn btn-primary btn-sm" data-action="login">登录 / 注册</button>';
-    var label = u.name || u.email || u.phone || '已登录用户';
+    var label = state.myName || u.name || u.email || u.phone || '已登录用户';
     var role = roleLabel();
     var av = state.myAvatar ? (state.avatarUrls[String(state.myAvatar)] || '') : '';
     return (av ? '<img class="pf-avatar" src="' + esc(av) + '" alt="" />' : '') +
       '<span class="user-chip' + (role ? ' badge-admin' : '') + '" title="' + esc(label) + '">' +
       esc((role ? role + ' · ' : '') + label) + '</span>' +
-      '<button class="btn btn-sm" data-action="profile-settings" title="设置头像">头像</button>' +
+      '<button class="btn btn-sm" data-action="go" data-view="notices" title="我的通知">通知' +
+        (unreadNoticeCount() ? '<span class="pop-num">' + unreadNoticeCount() + '</span>' : '') + '</button>' +
+      '<button class="btn btn-sm" data-action="go" data-view="profile" title="个人中心（头像 / 昵称 / 生日 / 年级 / 专业）">个人中心</button>' +
       '<button class="btn btn-sm" data-action="signout">退出</button>';
   }
 
@@ -676,11 +768,30 @@
     return '<div class="back-bar"><button class="btn btn-sm back-btn" data-action="nav-back">← ' + label + '</button></div>';
   }
 
+  // 「更多」菜单里的收藏夹入口：index.html 不在同步清单里，这里用 JS 动态补一项
+  function ensureMoreMenu() {
+    var menu = document.getElementById('nav-more-menu');
+    if (!menu) return;
+    // index.html 不在资料库同步清单里，新增入口统一由 JS 注入
+    [['profile', '个人中心'], ['notices', '我的通知'], ['favs', '我的收藏夹']].forEach(function (it) {
+      if (menu.querySelector('[data-view="' + it[0] + '"]')) return;
+      var btn = document.createElement('button');
+      btn.setAttribute('data-action', 'go');
+      btn.setAttribute('data-view', it[0]);
+      btn.setAttribute('role', 'menuitem');
+      btn.textContent = it[1];
+      menu.insertBefore(btn, menu.firstChild);
+    });
+  }
+
   function render() {
     normalizeView();
+    ensureMoreMenu();
     // 后台仅 admin / manager 可进；普通用户被踢回首页
     if (state.view === 'admin' && !canEdit()) state.view = 'home';
     if (state.view === 'myfiles' && !state.session) state.view = 'home';
+    if (state.view === 'favs' && !state.session) state.view = 'home';
+    if ((state.view === 'profile' || state.view === 'notices') && !state.session) state.view = 'home';
     if (window.AppAuth) window.AppAuth.applyShareLinks();
     document.getElementById('user-area').innerHTML = renderUserArea();
     renderLinksPanel();
@@ -689,7 +800,7 @@
       el.classList.toggle('active', !searching && el.dataset.view === state.view);
     });
     var moreBtn = document.getElementById('nav-more');
-    if (moreBtn) moreBtn.classList.toggle('active', !searching && (state.view === 'help' || state.view === 'myfiles'));
+    if (moreBtn) moreBtn.classList.toggle('active', !searching && ['help', 'myfiles', 'favs', 'profile', 'notices'].indexOf(state.view) >= 0);
     var wbEl = document.getElementById('nav-wrongbook');
     if (wbEl) {
       var wn = 0;
@@ -706,6 +817,9 @@
     else if (state.view === 'notes') html = renderCollection('学习笔记', '学习笔记', '按年级与科目浏览笔记，支持 Markdown 全文呈现。');
     else if (state.view === 'library') html = renderCollection(null, '资料库', '查看平台收录的全部学习资料。');
     else if (state.view === 'myfiles') html = renderMyFiles();
+    else if (state.view === 'favs') html = renderFavs();
+    else if (state.view === 'profile') html = renderProfile();
+    else if (state.view === 'notices') html = renderNotices();
     else if (state.view === 'help') html = renderHelp();
     else if (state.view === 'admin') html = renderAdmin();
     appRoot.innerHTML = backBarHtml() + html;
@@ -1271,7 +1385,8 @@
     ['resources', '资料管理'], ['folders', '文件夹管理'], ['subjects', '科目管理'],
     ['announcements', '公告管理'], ['links', '友情链接'], ['feedback', '反馈建议'],
     ['review', '贡献审核'], ['uploads', '上传记录'], ['quota', '配额审核'],
-    ['proposals', '识别提案'], ['visits', '访问监控', 'admin'], ['users', '用户与权限', 'admin']
+    ['proposals', '识别提案'], ['notices', '通知管理'],
+    ['visits', '访问监控', 'admin'], ['users', '用户与权限', 'admin']
   ];
 
   function statHtml(num, label, sub) {
@@ -1310,6 +1425,7 @@
       state.adminTab === 'uploads' ? renderAdminUploads() :
       state.adminTab === 'quota' ? renderAdminQuota() :
       state.adminTab === 'proposals' ? renderAdminProposals() :
+      state.adminTab === 'notices' ? renderAdminNotices() :
       state.adminTab === 'visits' ? renderAdminVisits() : renderAdminUsers();
     var roleTip = state.role === 'manager'
       ? '你是学生会成员：可以维护资料与处理审核，用户与访问统计仅管理员可见。'
@@ -1704,6 +1820,341 @@
     }).join('');
   }
 
+  // ---------- 我的收藏夹（收藏的题目 + 单层自定义分组） ----------
+  function favGroupById(id) {
+    return (state.favGroups || []).filter(function (g) { return String(g.id) === String(id); })[0] || null;
+  }
+
+  function favSourceTitle(bankId) {
+    if (bankId == null || bankId === '') return '';
+    var r = (state.resources || []).filter(function (x) { return String(x.id) === String(bankId); })[0];
+    return r ? String(r.title || '') : ('资料 #' + bankId);
+  }
+
+  function renderFavCard(f) {
+    var q = f.question_json;
+    if (typeof q === 'string') { try { q = JSON.parse(q); } catch (e) { q = null; } }
+    q = q || {};
+    var stem = String(q.stem || '（无题干）');
+    var opts = Array.isArray(q.options) ? q.options : [];
+    var optsHtml = opts.length ? '<div class="fav-opts">' + opts.map(function (o, i) {
+      var t = (o && typeof o === 'object') ? o.text : o;
+      return '<div>' + esc(String.fromCharCode(65 + i)) + '. ' + esc(String(t == null ? '' : t)) + '</div>';
+    }).join('') + '</div>' : '';
+    var ans = q.answer == null ? '' : String(q.answer);
+    var ansHtml = ans ? '<div class="fav-ans"><b>答案：</b>' + esc(ans) + '</div>' : '';
+    var gid = f.group_id == null ? '' : String(f.group_id);
+    var sel = '<select class="fav-move-sel" data-fav-move="' + esc(f.id) + '" title="移动到分组">' +
+      '<option value=""' + (gid === '' ? ' selected' : '') + '>未分组</option>' +
+      (state.favGroups || []).map(function (g) {
+        return '<option value="' + esc(g.id) + '"' + (gid === String(g.id) ? ' selected' : '') + '>' + esc(g.name) + '</option>';
+      }).join('') + '</select>';
+    var src = favSourceTitle(f.bank_id);
+    return '<article class="fav-card">' +
+      '<div class="fav-stem">' + esc(stem.length > 300 ? stem.slice(0, 300) + '…' : stem) + '</div>' +
+      optsHtml + ansHtml +
+      '<div class="fav-foot"><span class="small muted">' + (src ? '来自《' + esc(src) + '》 · ' : '') +
+        '收藏于 ' + esc(formatDateTime(f.created_at)) + '</span>' +
+      '<span class="fav-acts">' + sel +
+        '<button class="btn btn-sm btn-danger" data-action="fav-remove" data-id="' + esc(f.id) + '">取消收藏</button>' +
+      '</span></div></article>';
+  }
+
+  function renderFavs() {
+    if (!state.session) {
+      return '<div class="empty"><div class="big">☆</div><h3>请先登录</h3><p>收藏夹仅自己可见，登录后可把答题时收藏的好题按分组整理。</p>' +
+        '<button class="btn btn-primary" data-action="login">登录 / 注册</button></div>';
+    }
+    var favs = state.myFavs || [];
+    var groups = state.favGroups || [];
+    var filter = state.favFilter || 'all';
+    if (filter.indexOf('g:') === 0 && !favGroupById(filter.slice(2))) filter = state.favFilter = 'all';
+    function countWith(fn) { return favs.filter(fn).length; }
+    var tabs = '<button class="tab' + (filter === 'all' ? ' active' : '') + '" data-action="fav-filter" data-filter="all">全部<span class="tab-n">' + favs.length + '</span></button>' +
+      '<button class="tab' + (filter === 'none' ? ' active' : '') + '" data-action="fav-filter" data-filter="none">未分组<span class="tab-n">' + countWith(function (f) { return f.group_id == null; }) + '</span></button>' +
+      groups.map(function (g) {
+        var key = 'g:' + g.id;
+        var n = countWith(function (f) { return 'g:' + String(f.group_id) === key; });
+        return '<button class="tab' + (filter === key ? ' active' : '') + '" data-action="fav-filter" data-filter="' + esc(key) + '">' + esc(g.name) +
+          '<span class="tab-n">' + n + '</span>' +
+          '<span class="fav-tab-edit" data-action="fav-group-edit" data-id="' + esc(g.id) + '" title="重命名 / 删除分组">✎</span></button>';
+      }).join('');
+    var shown = favs.filter(function (f) {
+      if (filter === 'all') return true;
+      if (filter === 'none') return f.group_id == null;
+      return 'g:' + String(f.group_id) === filter;
+    });
+    var body = shown.length
+      ? '<div class="fav-list">' + shown.map(renderFavCard).join('') + '</div>'
+      : '<div class="card panel"><p class="muted" style="margin:0">' +
+        (favs.length ? '这个分组还没有收藏。' : '还没有收藏。答题时点题目右上角的「☆ 收藏」，就能把好题存到这里。') + '</p></div>';
+    return '<div class="fav-page-head"><h2 style="margin:0">我的收藏夹</h2>' +
+      '<p class="small muted" style="margin:4px 0 0">收藏的题目仅自己可见。分组只有一层，不能分组套分组；删除分组不会删掉题目，只会回到「未分组」。</p></div>' +
+      '<div class="tabs fav-tabs" role="tablist">' + tabs +
+        '<button class="btn btn-sm fav-new-btn" data-action="fav-group-new">＋ 新建分组</button></div>' + body;
+  }
+
+  // ---------- 个人中心（头像 → 昵称 → 生日 → 年级 → 专业） ----------
+  var PROFILE_GRADES = ['大一', '大二', '大三', '大四', '大五', '其他'];
+  var MAJOR_HINTS = ['临床医学', '口腔医学', '基础医学', '预防医学', '药学', '护理学', '医学影像学', '麻醉学', '中医学'];
+
+  function renderProfile() {
+    if (!state.session) {
+      return '<div class="empty"><div class="big">👤</div><h3>请先登录</h3><p>登录后可以设置头像与个人资料。</p>' +
+        '<button class="btn btn-primary" data-action="login">登录 / 注册</button></div>';
+    }
+    var u = state.session.user || {};
+    var av = state.myAvatar ? (state.avatarUrls[String(state.myAvatar)] || '') : '';
+    var account = u.email || u.name || u.phone || '当前账号';
+    var avatarHtml = av
+      ? '<img class="pf-avatar big" src="' + esc(av) + '" alt="我的头像" />'
+      : '<span class="pf-avatar-ph big" aria-hidden="true">头</span>';
+    var gradeOpts = '<option value="">不填写</option>' + PROFILE_GRADES.map(function (g) {
+      return '<option value="' + g + '"' + (state.myGrade === g ? ' selected' : '') + '>' + g + '</option>';
+    }).join('');
+    var majorOpts = MAJOR_HINTS.map(function (m) { return '<option value="' + m + '"></option>'; }).join('');
+    return '<div class="page-head"><div><h1>个人中心</h1>' +
+        '<p>' + esc(account) + '　·　头像只在你自己的页面和管理后台显示，不会出现在公开资料卡片上。</p></div></div>' +
+      '<div class="card panel profile-panel"><form data-form="profile-save">' +
+        '<div class="profile-avatar-row">' + avatarHtml +
+          '<div class="profile-avatar-main"><h3 style="margin:0 0 4px">上传头像</h3>' +
+          '<p class="small muted" style="margin:0 0 10px">JPG / PNG / WEBP，最大 2 MB。留空则保持原头像。</p>' +
+          '<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" /></div></div>' +
+        '<div class="profile-fields">' +
+          '<div class="form-field"><label>昵称（最多 20 字）</label>' +
+            '<input type="text" name="display_name" maxlength="20" required value="' + esc(state.myName || u.name || '') + '" placeholder="在个人中心与后台记录里显示的名字" /></div>' +
+          '<div class="form-field"><label>生日</label>' +
+            '<input type="date" name="birthday" value="' + esc(state.myBirthday) + '" /></div>' +
+          '<div class="form-field"><label>年级</label>' +
+            '<select name="grade">' + gradeOpts + '</select>' +
+            '<div class="small muted" style="margin-top:4px">仅作为个人信息，与资料筛选的年级无关。</div></div>' +
+          '<div class="form-field"><label>专业</label>' +
+            '<input type="text" name="major" maxlength="40" list="major-hints" value="' + esc(state.myMajor) + '" placeholder="例如：临床医学" />' +
+            '<datalist id="major-hints">' + majorOpts + '</datalist></div>' +
+        '</div>' +
+        '<div class="small" id="profile-error" style="color:var(--danger,#c0392b)"></div>' +
+        '<div class="profile-foot"><button type="submit" class="btn btn-primary">保存个人资料</button>' +
+          '<button type="button" class="btn" data-action="go" data-view="notices">查看我的通知</button></div>' +
+      '</form></div>';
+  }
+
+  // ---------- 我的通知 ----------
+  var NOTICE_KINDS = {
+    system: ['平台通知', 'nt-system'], review: ['贡献审核', 'nt-review'],
+    quota: ['配额审核', 'nt-quota'], proposal: ['识别提案', 'nt-proposal']
+  };
+
+  function noticeKindHtml(k) {
+    var m = NOTICE_KINDS[k] || NOTICE_KINDS.system;
+    return '<span class="nt-kind ' + m[1] + '">' + m[0] + '</span>';
+  }
+
+  function noticeTarget(n) {
+    if (!n.ref_type) return '';
+    if (n.ref_type === 'resource' || n.ref_type === 'proposal') return 'library';
+    return 'myfiles';
+  }
+
+  function renderNotices() {
+    if (!state.session) {
+      return '<div class="empty"><div class="big">🔔</div><h3>请先登录</h3><p>通知中心只显示发给你的消息。</p>' +
+        '<button class="btn btn-primary" data-action="login">登录 / 注册</button></div>';
+    }
+    var list = state.notifications || [];
+    var filter = state.notifyFilter || 'all';
+    var unread = list.filter(function (n) { return !n.read_at; }).length;
+    var chips = [['all', '全部', list.length], ['unread', '未读', unread],
+      ['review', '审核结果', list.filter(function (n) { return n.kind !== 'system'; }).length]]
+      .map(function (c) {
+        return '<button class="chip' + (filter === c[0] ? ' active' : '') + '" data-action="notify-filter" data-filter="' + c[0] + '">' +
+          c[1] + '（' + c[2] + '）</button>';
+      }).join('');
+    var shown = list.filter(function (n) {
+      if (filter === 'unread') return !n.read_at;
+      if (filter === 'review') return n.kind !== 'system';
+      return true;
+    });
+    var body = shown.length ? '<div class="nt-list">' + shown.map(function (n) {
+      return '<article class="nt-card' + (n.read_at ? '' : ' unread') + '">' +
+        '<div class="nt-head"><strong>' + esc(n.title) + '</strong>' + noticeKindHtml(n.kind) +
+          (n.read_at ? '' : '<span class="nt-dot" title="未读"></span>') + '</div>' +
+        (n.body ? '<div class="nt-body">' + esc(n.body) + '</div>' : '') +
+        '<div class="nt-foot"><span class="small muted">' + esc(formatDateTime(n.created_at)) + '</span>' +
+          '<span class="nt-acts">' +
+            (noticeTarget(n) ? '<button class="btn btn-sm" data-action="notice-open" data-id="' + esc(n.id) + '">去看看</button>' : '') +
+            (n.read_at ? '' : '<button class="btn btn-sm" data-action="notice-read" data-id="' + esc(n.id) + '">标为已读</button>') +
+          '</span></div></article>';
+    }).join('') + '</div>' : '<div class="card panel"><p class="muted" style="margin:0">' +
+      (list.length ? '这个分类下没有通知。' : '还没有通知。审核结果和管理员发的消息会出现在这里。') + '</p></div>';
+    return '<div class="page-head"><div><h1>我的通知</h1>' +
+        '<p>审核结果、管理员通知都会发到这里；已读状态云端保存，换设备也一致。</p></div>' +
+        '<div class="head-actions">' + (unread ? '<button class="btn" data-action="notice-read-all">全部标为已读</button>' : '') +
+        '<button class="btn" data-action="go" data-view="profile">个人中心</button></div></div>' +
+      '<div class="filter-bar" style="margin-bottom:14px"><div class="filter-row"><span class="filter-label">分类</span>' +
+        '<div class="filter-chips">' + chips + '</div></div></div>' + body;
+  }
+
+  // ---------- 后台：通知管理（普发 / 私发 / 发送历史） ----------
+  async function loadNotifySent() {
+    if (!canEdit()) { state.notifySent = []; return; }
+    try {
+      var r = await cloud.database.from('notifications').select('*').order('created_at', { ascending: false }).limit(200);
+      state.notifySent = (!r.error && Array.isArray(r.data)) ? r.data : [];
+    } catch (e) { state.notifySent = []; }
+  }
+
+  function renderAdminNotices() {
+    if (!canEdit()) return '';
+    var users = state.notifyRecipients || [];
+    var opts = users.map(function (u) {
+      return '<option value="' + esc(u.user_id) + '">' + esc(u.display_name || u.email || u.user_id) +
+        (u.email && u.display_name ? '（' + esc(u.email) + '）' : '') + '</option>';
+    }).join('');
+    var history = (state.notifySent || []).map(function (n) {
+      var who = users.filter(function (u) { return String(u.user_id) === String(n.user_id); })[0];
+      return '<tr><td>' + esc(formatDateTime(n.created_at)) + '</td>' +
+        '<td>' + esc(n.title) + (n.body ? '<div class="small muted">' + esc(String(n.body).slice(0, 80)) + '</div>' : '') + '</td>' +
+        '<td>' + noticeKindHtml(n.kind) + '</td>' +
+        '<td>' + esc(who ? (who.display_name || who.email || who.user_id) : String(n.user_id || '—')) + '</td>' +
+        '<td>' + (n.read_at ? '<span class="st-ok">已读</span>' : '<span class="st-pending">未读</span>') + '</td></tr>';
+    }).join('');
+    return '<div class="card panel" style="margin-bottom:16px"><h3 style="margin-top:0">发送通知</h3>' +
+        '<form data-form="notify-send">' +
+        '<div class="grid-2">' +
+          '<div class="form-field"><label>发送范围</label><select name="scope" id="notify-scope">' +
+            '<option value="all"' + (state.notifyScope === 'all' ? ' selected' : '') + '>普发（全部注册用户）</option>' +
+            '<option value="some"' + (state.notifyScope === 'some' ? ' selected' : '') + '>私发（指定用户，可多选）</option>' +
+          '</select></div>' +
+          '<div class="form-field" id="notify-recipients-field"' + (state.notifyScope === 'some' ? '' : ' style="display:none"') + '>' +
+            '<label>收件人（按住 Ctrl / Cmd 可多选）</label>' +
+            '<select name="user_ids" multiple size="5">' + opts + '</select>' +
+            '<div class="small muted" style="margin-top:4px">共 ' + users.length + ' 位注册用户</div></div>' +
+        '</div>' +
+        '<div class="form-field"><label>标题 *</label><input type="text" name="title" maxlength="80" required placeholder="例如：关于资料脱敏的说明" /></div>' +
+        '<div class="form-field"><label>内容</label><textarea name="body" maxlength="1000" style="min-height:90px" placeholder="写清楚原因或需要同学做什么"></textarea></div>' +
+        '<div class="small" id="notify-error" style="color:var(--danger,#c0392b)"></div>' +
+        '<div style="margin-top:10px"><button type="submit" class="btn btn-primary">发送</button></div>' +
+      '</form></div>' +
+      '<div class="card panel"><h3 style="margin-top:0">发送历史 <span class="small muted">（最近 200 条）</span></h3>' +
+        (history ? '<div class="table-wrap"><table class="data"><thead><tr><th>时间</th><th>标题</th><th>类型</th><th>收件人</th><th>状态</th></tr></thead><tbody>' +
+          history + '</tbody></table></div>'
+          : '<div class="empty"><div class="big">🔔</div><h3>还没有发送过通知</h3></div>') +
+      '</div>';
+  }
+
+  async function submitNotifySend(form) {
+    if (!canEdit()) return;
+    var fd = new FormData(form);
+    var errEl = document.getElementById('notify-error');
+    function fail(m) { if (errEl) errEl.textContent = m; toast(m, 'err'); }
+    var scope = String(fd.get('scope') || 'all');
+    var title = String(fd.get('title') || '').trim();
+    var body = String(fd.get('body') || '').trim();
+    if (!title) return fail('请填写标题');
+    var ids = scope === 'some' ? (fd.getAll('user_ids') || []).map(String).filter(Boolean) : null;
+    if (scope === 'some' && !ids.length) return fail('请选择至少一位收件人');
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    var n = await notifyRpc('notify_send', {
+      p_title: title, p_body: body, p_kind: 'system', p_user_ids: ids
+    });
+    if (!Number(n)) {
+      fail('发送失败：请确认已执行通知中心增量 SQL，且你有管理员/学生会权限');
+      if (btn) btn.disabled = false;
+      return;
+    }
+    form.reset();
+    if (errEl) errEl.textContent = '';
+    if (btn) btn.disabled = false;
+    await loadMyNotifications();
+    await loadNotifySent();
+    toast(scope === 'some' ? '已私发给 ' + n + ' 位用户' : '已普发给 ' + n + ' 位用户', 'ok');
+    render();
+  }
+
+  function openFavGroupForm(groupId) {
+    var g = groupId ? favGroupById(groupId) : null;
+    if (groupId && !g) { toast('分组不存在', 'err'); return; }
+    showModal(modalHead(g ? '编辑分组' : '新建收藏分组') +
+      '<form data-form="fav-group-save">' +
+      '<input type="hidden" name="id" value="' + (g ? esc(g.id) : '') + '" />' +
+      '<div class="modal-body"><div class="form-field"><label>分组名称（最多 30 字）</label>' +
+        '<input type="text" name="name" maxlength="30" required value="' + (g ? esc(g.name) : '') + '" placeholder="例如：生理学易错题" /></div>' +
+        '<p class="small muted" style="margin-bottom:0">分组只有一层，不能把分组放进分组里。</p></div>' +
+      '<div class="modal-foot">' +
+        (g ? '<button type="button" class="btn btn-danger" data-action="fav-group-del" data-id="' + esc(g.id) + '">删除分组</button>' : '') +
+        '<button type="button" class="btn" data-action="close-modal">取消</button>' +
+        '<button type="submit" class="btn btn-primary">' + (g ? '保存' : '创建') + '</button>' +
+      '</div></form>');
+  }
+
+  async function submitFavGroupForm(form) {
+    if (!state.session) { openLogin(); return; }
+    var idEl = form.querySelector('[name="id"]');
+    var id = idEl ? String(idEl.value || '') : '';
+    var nameEl = form.querySelector('[name="name"]');
+    var name = nameEl ? String(nameEl.value || '').trim() : '';
+    if (!name) { toast('请输入分组名称', 'err'); return; }
+    var uid = String(state.session.user.id);
+    var dup = (state.favGroups || []).some(function (g) {
+      return String(g.name) === name && String(g.id) !== id;
+    });
+    if (dup) { toast('已有同名分组，换一个名字吧', 'err'); return; }
+    var r;
+    if (id) {
+      r = await cloud.database.from('favorite_groups').update({ name: name })
+        .eq('id', id).eq('user_id', uid).select();
+    } else {
+      r = await cloud.database.from('favorite_groups').insert({ user_id: uid, name: name }).select();
+    }
+    if (r.error || !r.data || !r.data.length) {
+      toast((id ? '保存' : '创建') + '失败：' + errMessage(r.error, '请重试'), 'err'); return;
+    }
+    closeModal();
+    toast(id ? '分组已重命名' : '分组已创建', 'ok');
+    if (!id && r.data[0]) state.favFilter = 'g:' + r.data[0].id;
+    await loadMyFavorites();
+    render();
+  }
+
+  async function deleteFavGroup(id) {
+    if (!state.session) { openLogin(); return; }
+    var g = favGroupById(id);
+    if (!g) return;
+    var n = (state.myFavs || []).filter(function (f) { return String(f.group_id) === String(id); }).length;
+    if (!confirm('删除分组「' + g.name + '」？' + (n ? '里面的 ' + n + ' 条收藏会变成「未分组」，题目不会丢。' : '该分组目前没有收藏。'))) return;
+    var r = await cloud.database.from('favorite_groups').delete()
+      .eq('id', id).eq('user_id', String(state.session.user.id));
+    if (r.error) { toast('删除失败：' + errMessage(r.error, '请重试'), 'err'); return; }
+    closeModal();
+    toast('分组已删除', 'ok');
+    await loadMyFavorites();
+    render();
+  }
+
+  async function removeFavorite(id) {
+    if (!state.session) { openLogin(); return; }
+    if (!confirm('取消收藏这道题？')) return;
+    var r = await cloud.database.from('favorites').delete()
+      .eq('id', id).eq('user_id', String(state.session.user.id));
+    if (r.error) { toast('取消收藏失败：' + errMessage(r.error, '请重试'), 'err'); return; }
+    toast('已取消收藏', 'ok');
+    await loadMyFavorites();
+    render();
+  }
+
+  async function moveFavorite(id, groupId) {
+    if (!state.session) return;
+    var gid = groupId === '' || groupId == null ? null : Number(groupId);
+    var r = await cloud.database.from('favorites').update({ group_id: gid })
+      .eq('id', id).eq('user_id', String(state.session.user.id)).select();
+    if (r.error) { toast('移动失败：' + errMessage(r.error, '请重试'), 'err'); await loadMyFavorites(); render(); return; }
+    var g = gid == null ? null : favGroupById(gid);
+    toast('已移到「' + (g ? g.name : '未分组') + '」', 'ok');
+    await loadMyFavorites();
+    render();
+  }
+
   function renderMyFiles() {
     if (!state.session) {
       return '<div class="empty"><div class="big">🔒</div><h3>请先登录</h3><p>「我的文件」是登录用户专属的私密空间。</p>' +
@@ -1806,47 +2257,64 @@
   }
 
   function openProfileForm() {
+    // 「资料」已升级为「个人中心」页面，保留旧入口以免外部链接失效
     if (!state.session) { toast('请先登录', 'err'); openLogin(); return; }
-    var u = state.session.user || {};
-    var cur = state.myAvatar ? (state.avatarUrls[String(state.myAvatar)] || '') : '';
-    showModal(modalHead('个人资料 · 头像') +
-      '<form data-form="avatar-upload"><div class="modal-body">' +
-        (cur ? '<div style="margin-bottom:12px"><img class="pf-avatar big" src="' + esc(cur) + '" alt="" /></div>' : '') +
-        '<p class="small muted" style="margin-top:0">' + esc(u.email || u.name || '当前账号') +
-          '　·　昵称取登录账号显示名；头像上传到 shared/&lt;uid&gt;/avatar/，其他登录用户可见。只保存存储路径，显示时临时换取签名链接。</p>' +
-        '<div class="form-field" style="margin-bottom:12px"><label>选择图片（JPG / PNG / WEBP，最大 2 MB）</label>' +
-          '<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" required /></div>' +
-        '<div class="small" id="avatar-error" style="color:var(--danger,#c0392b)"></div>' +
-      '</div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button>' +
-        '<button type="submit" class="btn btn-primary">保存头像</button></div></form>');
+    pushNav();
+    state.view = 'profile';
+    state.keyword = '';
+    closeNav(); syncSearchInput(); render();
   }
 
-  async function submitAvatarForm(form) {
+  async function submitProfileForm(form) {
     if (!state.session) { openLogin(); return; }
-    var errEl = document.getElementById('avatar-error');
+    var errEl = document.getElementById('profile-error');
     function fail(m) { if (errEl) errEl.textContent = m; toast(m, 'err'); }
+    var uid = String(state.session.user.id);
+    var nameEl = form.querySelector('[name="display_name"]');
+    var nick = nameEl ? String(nameEl.value || '').trim() : '';
+    if (!nick) return fail('请填写昵称');
+    if (nick.length > 20) return fail('昵称最多 20 个字');
     var input = form.querySelector('input[type="file"]');
     var file = input && input.files && input.files[0];
-    if (!file) return fail('请选择图片');
-    if (file.size > 2 * 1024 * 1024) return fail('图片超过 2 MB');
-    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) return fail('只支持 JPG / PNG / WEBP 图片');
-    var ext = /png/i.test(file.type) ? '.png' : /webp/i.test(file.type) ? '.webp' : '.jpg';
-    var safeName = 'avatar_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8) + ext;
-    var path = cloud.storage.sharedPath(state.session.user.id, 'avatar/' + safeName);
     var btn = form.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     try {
-      var up = await cloud.storage.upload(path, file, { contentType: file.type, upsert: false });
-      if (up.error) throw new Error(errMessage(up.error, '上传失败'));
-      var r = await cloud.database.from('profiles')
-        .update({ avatar_url: path }).eq('user_id', String(state.session.user.id)).select();
-      if (r.error || !r.data || !r.data.length) {
-        await cloud.database.from('profiles').insert({ user_id: String(state.session.user.id), avatar_url: path });
+      var patch = { display_name: nick };
+      var bdEl = form.querySelector('[name="birthday"]');
+      var grEl = form.querySelector('[name="grade"]');
+      var mjEl = form.querySelector('[name="major"]');
+      patch.birthday = bdEl && bdEl.value ? String(bdEl.value).slice(0, 10) : null;
+      patch.grade = grEl ? String(grEl.value || '') : '';
+      patch.major = mjEl ? String(mjEl.value || '').trim().slice(0, 40) : '';
+      if (file) {
+        if (file.size > 2 * 1024 * 1024) throw new Error('图片超过 2 MB');
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) throw new Error('只支持 JPG / PNG / WEBP 图片');
+        var ext = /png/i.test(file.type) ? '.png' : /webp/i.test(file.type) ? '.webp' : '.jpg';
+        var safeName = 'avatar_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8) + ext;
+        var path = cloud.storage.sharedPath(uid, 'avatar/' + safeName);
+        var up = await cloud.storage.upload(path, file, { contentType: file.type, upsert: false });
+        if (up.error) throw new Error(errMessage(up.error, '头像上传失败'));
+        patch.avatar_url = path;
       }
-      state.myAvatar = path;
+      var r = await cloud.database.from('profiles').update(patch).eq('user_id', uid).select();
+      if (r.error) throw new Error(errMessage(r.error, '保存失败'));
+      if (!r.data || !r.data.length) {
+        var email = (window.AppAuth && AppAuth.emailOf) ? AppAuth.emailOf(state.session) : (state.session.user.email || null);
+        var ins = await cloud.database.from('profiles').insert({
+          user_id: uid, display_name: nick, email: email || null, avatar_url: patch.avatar_url || null,
+          birthday: patch.birthday, grade: patch.grade, major: patch.major
+        });
+        if (ins.error) throw new Error(errMessage(ins.error, '保存失败'));
+      }
+      state.myName = nick;
+      state.myBirthday = patch.birthday || '';
+      state.myGrade = patch.grade || '';
+      state.myMajor = patch.major || '';
+      if (patch.avatar_url) state.myAvatar = patch.avatar_url;
       await loadAvatarUrls();
-      closeModal();
-      toast('头像已保存', 'ok');
+      if (modalRoot.innerHTML) closeModal();
+      if (window.AppAuth && AppAuth.refresh) { try { await AppAuth.refresh(); } catch (e) {} }
+      toast('个人资料已保存', 'ok');
       render();
     } catch (e) {
       fail(e.message || '保存失败');
@@ -2266,6 +2734,8 @@
         '<div class="form-field" style="margin-bottom:12px"><label>文件夹</label><select name="folder_id"><option value="">不归档</option>' +
           (state.folders || []).map(function (fo) { return '<option value="' + esc(fo.id) + '">' + esc(fo.name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="form-field"><label>简介（可选）</label><textarea name="description" maxlength="300" style="min-height:70px">' + esc(f.description || '') + '</textarea></div>' +
+        '<div class="form-field"><label>给上传者的说明（可选，会发到他的通知中心）</label>' +
+          '<textarea name="note" maxlength="300" style="min-height:60px" placeholder="例如：已按科目归档到「系统解剖学」，感谢分享！"></textarea></div>' +
         '<div class="error-text" id="rv-error"></div>' +
       '</div><div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button>' +
         '<button type="submit" class="btn btn-primary">通过并公开</button></div></form>');
@@ -2338,11 +2808,18 @@
         }).eq('private_file_id', Number(id));
       } catch (e) {}
 
+      // 审核界面直接反馈：通过结论与管理员说明一起发到上传者的通知中心
+      var note = String(fd.get('note') || '').trim();
+      await sendReviewNotice(f.owner_id, '贡献审核已通过：《' + title + '》',
+        note || ('你提交的《' + title + '》已通过审核并公开到资料库，感谢分享！'),
+        'review', 'private_file', id);
       closeModal();
-      toast('已通过并公开到资料库', 'ok');
+      toast('已通过并公开到资料库，已通知上传者', 'ok');
       await loadResources();
       await loadReviewQueue();
       await loadMyFiles();
+      await loadMyNotifications();
+      await loadNotifySent();
       render();
     } catch (e) {
       if (errEl) errEl.textContent = e.message || '操作失败';
@@ -2368,6 +2845,7 @@
     var note = String(fd.get('note') || '').trim();
     var errEl = document.getElementById('rv-error');
     if (!note) { if (errEl) errEl.textContent = '请填写驳回原因'; return; }
+    var f = findReviewFile(form.dataset.id);
     var r = await cloud.database.from('private_files').update({
       share_status: 'rejected',
       review_note: note,
@@ -2376,9 +2854,80 @@
       updated_at: new Date().toISOString()
     }).eq('id', Number(form.dataset.id)).select();
     if (r.error || !r.data || !r.data.length) { toast('驳回失败：' + errMessage(r.error, '没有权限'), 'err'); return; }
+    // 同一个驳回原因同时写 review_note（我的文件卡片）与通知中心（可留痕）
+    await sendReviewNotice(f && f.owner_id, '贡献审核未通过：《' + (f ? f.title : '资料') + '》',
+      '未通过原因：' + note + '　修改后可在「我的文件」里重新提交。',
+      'review', 'private_file', form.dataset.id);
     closeModal();
     toast('已驳回，同学会看到原因', 'ok');
     await loadReviewQueue();
+    await loadMyNotifications();
+    await loadNotifySent();
+    render();
+  }
+
+  // 配额审核 / 识别提案审核：审核意见从审核界面直接发到对方通知中心
+  function openReviewDecision(kind, id, status) {
+    if (!canEdit()) { toast('没有权限', 'err'); return; }
+    var rows = kind === 'quota' ? (state.quotaRequests || []) : (state.proposals || []);
+    var row = rows.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!row) { toast('记录不存在', 'err'); return; }
+    var approve = status === 'approved';
+    var what = kind === 'quota' ? '扩容申请' : '识别提案';
+    var extra = kind === 'proposal' && approve ? '（通过后这份识别结果会覆盖该资料的云端共享题库）' : '';
+    showModal(modalHead((approve ? '通过' : '驳回') + what + extra) +
+      '<form data-form="review-decision"><div class="modal-body">' +
+        '<input type="hidden" name="kind" value="' + esc(kind) + '" />' +
+        '<input type="hidden" name="id" value="' + esc(id) + '" />' +
+        '<input type="hidden" name="status" value="' + esc(status) + '" />' +
+        '<p class="small muted" style="margin-top:0">审核意见会发到对方的通知中心' +
+          (approve ? '（可选）。' : '，驳回必须填写原因。') + '</p>' +
+        '<div class="form-field"><label>审核意见' + (approve ? '（可选）' : ' *') + '</label>' +
+          '<textarea name="note" maxlength="500" style="min-height:90px"' + (approve ? '' : ' required') +
+          ' placeholder="' + (approve ? '例如：已确认，感谢配合' : '例如：题目重复较多，请重新识别后再提交') + '"></textarea></div>' +
+        '<div class="error-text" id="rv-error"></div></div>' +
+        '<div class="modal-foot"><button type="button" class="btn" data-action="close-modal">取消</button>' +
+        '<button type="submit" class="btn ' + (approve ? 'btn-primary' : 'btn-danger') + '">确认' +
+          (approve ? '通过' : '驳回') + '</button></div></form>');
+  }
+
+  async function submitReviewDecision(form) {
+    if (!canEdit()) return;
+    var fd = new FormData(form);
+    var kind = String(fd.get('kind') || '');
+    var id = String(fd.get('id') || '');
+    var status = String(fd.get('status') || '');
+    var note = String(fd.get('note') || '').trim();
+    var errEl = document.getElementById('rv-error');
+    var approve = status === 'approved';
+    if (!approve && !note) { if (errEl) errEl.textContent = '请填写驳回原因'; return; }
+    var rows = kind === 'quota' ? (state.quotaRequests || []) : (state.proposals || []);
+    var row = rows.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!row) { toast('记录不存在', 'err'); return; }
+    var table = kind === 'quota' ? 'quota_requests' : 'quiz_proposals';
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    var r = await cloud.database.from(table)
+      .update({ status: status, reviewed_by: currentUserId(), reviewed_at: new Date().toISOString() })
+      .eq('id', id).select();
+    if (r.error || !r.data || !r.data.length) {
+      toast('操作失败：' + errMessage(r.error, '没有权限'), 'err');
+      if (btn) btn.disabled = false;
+      return;
+    }
+    var uid = kind === 'quota' ? row.user_id : row.proposer_id;
+    var what = kind === 'quota' ? '配额扩容申请' : '识别结果共享提案';
+    var body = note || (approve
+      ? (kind === 'quota' ? '你的私密文件上限已提高，可以在「我的文件」里继续上传。' : '你提交的识别结果已通过并更新到共享题库，感谢贡献！')
+      : '未给出具体原因。');
+    await sendReviewNotice(uid, what + (approve ? '已通过' : '未通过'),
+      (approve ? '' : '未通过原因：') + body, kind === 'quota' ? 'quota' : 'proposal',
+      kind === 'quota' ? 'private_file' : 'resource', kind === 'quota' ? id : row.resource_id);
+    closeModal();
+    toast('已' + (approve ? '通过' : '驳回') + '，已通知对方', 'ok');
+    await loadStaffInsights();
+    await loadMyNotifications();
+    await loadNotifySent();
     render();
   }
 
@@ -3509,7 +4058,7 @@
     if (action === 'link-top') { await moveLink(el.dataset.id, 'top'); return; }
     if (action === 'link-up') { await moveLink(el.dataset.id, 'up'); return; }
     if (action === 'link-down') { await moveLink(el.dataset.id, 'down'); return; }
-    if (action === 'go') { if (el.dataset.view === 'myfiles' && !state.session) { toast('请先登录后查看我的文件', 'err'); openLogin(); return; } pushNav(); state.view = el.dataset.view; state.keyword = ''; state.grade = '全部'; state.subject = '全部'; state.folderId = null; state.select = false; state.picked = {}; closeNav(); syncSearchInput(); render(); return; }
+    if (action === 'go') { if (['myfiles', 'favs', 'profile', 'notices'].indexOf(el.dataset.view) >= 0 && !state.session) { toast('请先登录', 'err'); openLogin(); return; } pushNav(); state.view = el.dataset.view; state.keyword = ''; state.grade = '全部'; state.subject = '全部'; state.folderId = null; state.select = false; state.picked = {}; closeNav(); syncSearchInput(); render(); return; }
     if (action === 'nav-back') { navBack(); return; }
     if (action === 'clear-search') { state.keyword = ''; state.select = false; state.picked = {}; syncSearchInput(); render(); return; }
     if (action === 'batch-toggle') { setSelectMode(!state.select); return; }
@@ -3543,28 +4092,34 @@
     if (action === 'pf-upload') { openPrivateUploadForm(); return; }
     if (action === 'pf-batch-upload') { openBatchUpload('private'); return; }
     if (action === 'profile-settings') { openProfileForm(); return; }
+    // 我的收藏夹
+    if (action === 'fav-filter') { state.favFilter = el.dataset.filter || 'all'; render(); return; }
+    if (action === 'fav-remove') { await removeFavorite(el.dataset.id); return; }
+    if (action === 'fav-group-new') { openFavGroupForm(null); return; }
+    if (action === 'fav-group-edit') { openFavGroupForm(el.dataset.id); return; }
+    if (action === 'fav-group-del') { await deleteFavGroup(el.dataset.id); return; }
     if (action === 'quota-apply') { openQuotaForm(); return; }
-    if (action === 'quota-review') {
-      if (!window.AppAuth || !AppAuth.canEdit()) { toast('没有权限', 'err'); return; }
-      if (!confirm('确定' + (el.dataset.status === 'approved' ? '通过' : '驳回') + '这份扩容申请？')) return;
-      var qr = await cloud.database.from('quota_requests')
-        .update({ status: el.dataset.status, reviewed_by: String(state.session.user.id), reviewed_at: new Date().toISOString() })
-        .eq('id', el.dataset.id).select();
-      if (qr.error || !qr.data || !qr.data.length) toast('操作失败：' + errMessage(qr.error, '没有权限'), 'err');
-      else { toast('已' + (el.dataset.status === 'approved' ? '通过' : '驳回'), 'ok'); await loadStaffInsights(); render(); }
-      return;
+    if (action === 'quota-review') { openReviewDecision('quota', el.dataset.id, el.dataset.status); return; }
+    if (action === 'proposal-review') { openReviewDecision('proposal', el.dataset.id, el.dataset.status); return; }
+    // 通知中心
+    if (action === 'notify-filter') { state.notifyFilter = el.dataset.filter || 'all'; render(); return; }
+    if (action === 'notice-read') {
+      await notifyRpc('notification_mark_read', { p_id: Number(el.dataset.id), p_all: false });
+      await loadMyNotifications(); await loadNotifySent(); render(); return;
     }
-    if (action === 'proposal-review') {
-      if (!window.AppAuth || !AppAuth.canEdit()) { toast('没有权限', 'err'); return; }
-      var warn = el.dataset.status === 'approved'
-        ? '通过后这份识别结果会覆盖该资料的云端共享题库，确定继续？'
-        : '确定驳回这份识别提案？';
-      if (!confirm(warn)) return;
-      var pr = await cloud.database.from('quiz_proposals')
-        .update({ status: el.dataset.status, reviewed_by: String(state.session.user.id), reviewed_at: new Date().toISOString() })
-        .eq('id', el.dataset.id).select();
-      if (pr.error || !pr.data || !pr.data.length) toast('操作失败：' + errMessage(pr.error, '没有权限'), 'err');
-      else { toast('已' + (el.dataset.status === 'approved' ? '通过并覆盖题库' : '驳回'), 'ok'); await loadStaffInsights(); render(); }
+    if (action === 'notice-read-all') {
+      await notifyRpc('notification_mark_read', { p_id: null, p_all: true });
+      await loadMyNotifications(); await loadNotifySent(); render(); toast('已全部标为已读', 'ok'); return;
+    }
+    if (action === 'notice-open') {
+      var n = (state.notifications || []).filter(function (x) { return String(x.id) === String(el.dataset.id); })[0];
+      if (!n) return;
+      if (!n.read_at) await notifyRpc('notification_mark_read', { p_id: Number(n.id), p_all: false });
+      pushNav();
+      state.view = noticeTarget(n) || 'myfiles';
+      state.keyword = ''; state.folderId = null; state.select = false; state.picked = {};
+      await loadMyNotifications();
+      closeNav(); syncSearchInput(); render();
       return;
     }
     if (action === 'myfiles-filter') { state.myFileFilter = el.dataset.filter || 'all'; render(); return; }
@@ -3658,6 +4213,10 @@
       if (state.adminTab === 'uploads' || state.adminTab === 'quota' || state.adminTab === 'proposals') {
         await loadStaffInsights();
         await loadAvatarUrls();
+      }
+      if (state.adminTab === 'notices') {
+        await loadNotifyRecipients();
+        await loadNotifySent();
       }
       render();
       return;
@@ -3754,6 +4313,7 @@
     var t = e.target;
     if (!t || !t.dataset) return;
     if (t.dataset.pick !== undefined) { togglePick(t.dataset.pick); return; }
+    if (t.dataset.favMove !== undefined) { await moveFavorite(t.dataset.favMove, t.value); return; }
     if (t.dataset.fbStatus !== undefined) {
       if (!canEdit()) { toast('只有管理员或学生会可以处理反馈', 'err'); return; }
       var status = String(t.value || '');
@@ -3849,12 +4409,15 @@
     e.preventDefault();
     if (form.dataset.form === 'feedback') await submitFeedbackForm(form);
     else     if (form.dataset.form === 'private-upload') await submitPrivateUpload(form);
-    else if (form.dataset.form === 'avatar-upload') await submitAvatarForm(form);
+    else if (form.dataset.form === 'avatar-upload' || form.dataset.form === 'profile-save') await submitProfileForm(form);
+    else if (form.dataset.form === 'fav-group-save') await submitFavGroupForm(form);
     else if (form.dataset.form === 'quota-request') await submitQuotaForm(form);
     else if (form.dataset.form === 'batch-upload') await submitBatchUpload(form);
     else if (form.dataset.form === 'private-rename') await submitPrivateRename(form);
     else if (form.dataset.form === 'review-approve') await submitReviewApprove(form);
     else if (form.dataset.form === 'review-reject') await submitReviewReject(form);
+    else if (form.dataset.form === 'review-decision') await submitReviewDecision(form);
+    else if (form.dataset.form === 'notify-send') await submitNotifySend(form);
     else if (form.dataset.form === 'resource') await submitResourceForm(form);
     else if (form.dataset.form === 'folder') await submitFolderForm(form);
     else if (form.dataset.form === 'move') await submitMoveForm(form);
@@ -3908,6 +4471,11 @@
         warn.classList.remove('show');
       }
     }
+    if (e.target && e.target.id === 'notify-scope') {
+      state.notifyScope = e.target.value === 'some' ? 'some' : 'all';
+      var field = document.getElementById('notify-recipients-field');
+      if (field) field.style.display = state.notifyScope === 'some' ? '' : 'none';
+    }
   });
 
   document.addEventListener('input', function (e) {
@@ -3951,9 +4519,18 @@
         var r0 = await cloud.auth.getSession();
         state.session = r0.data || null;
       }
-      var hash = (location.hash || '').replace(/^#/, '');
-      if (['papers', 'notes', 'library', 'help', 'guide', 'disclaimer', 'manual', 'admin', 'myfiles'].indexOf(hash) >= 0) state.view = hash;
+      // 子页面链接可能把 ?sharecode= 拼在 hash 后面（./#papers?sharecode=...），统一去掉
+      var hash = (location.hash || '').replace(/^#/, '').split('?')[0];
+      if (['papers', 'notes', 'library', 'help', 'guide', 'disclaimer', 'manual', 'admin', 'myfiles',
+           'favs', 'profile', 'notices'].indexOf(hash) >= 0) state.view = hash;
+      if (hash === 'links') { state.view = 'home'; state.linksOpen = true; }
+      // 子页面顶栏的搜索框把关键词带在 ?q= 上，回主站后直接出检索结果
+      try {
+        var q = new URLSearchParams(location.search).get('q');
+        if (q) state.keyword = String(q).slice(0, 120);
+      } catch (e) {}
       await reloadAll();
+      syncSearchInput();
       trackPresence();
       if (state.session && window.WrongBook && WrongBook.syncDown) {
         try { WrongBook.mergeGuest(WrongBook.uidOf(state.session)); WrongBook.syncDown(WrongBook.uidOf(state.session)); } catch (e) {}

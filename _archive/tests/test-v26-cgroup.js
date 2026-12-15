@@ -13,8 +13,8 @@ function check(name, ok, detail) {
 }
 
 console.log('\n=== [1] 头像 ===');
-check('头像上传到 shared/avatar', /sharedPath\(state\.session\.user\.id, 'avatar\/'/.test(APP));
-check('avatar_url 写 profiles', /avatar_url: path/.test(APP));
+check('头像上传到 shared/avatar', /cloud\.storage\.sharedPath\(uid, 'avatar\/'/.test(APP));
+check('avatar_url 写 profiles', /patch\.avatar_url = path/.test(APP));
 check('显示时换签名 URL', /createSignedUrls\(paths, 600\)/.test(APP));
 check('后台用户列表显示头像', /avatarHtml\(u\.user_id, u\.avatar_url/.test(APP));
 check('访问监控显示头像', /avatarHtml\(m \? m\.user_id/.test(APP));
@@ -34,18 +34,18 @@ check('上限读 profiles.private_quota', /Number\(p\.private_quota/.test(APP) &
 check('上传校验用动态上限', /length >= currentQuota\(\)/.test(APP));
 check('提交配额申请', /from\('quota_requests'\)\.insert/.test(APP));
 check('后台配额审核标签', /\['quota', '配额审核'\]/.test(APP) && /renderAdminQuota/.test(APP));
-check('审核写 reviewed_by/at', /reviewed_by: String\(state\.session\.user\.id\)/.test(APP));
+check('审核写 reviewed_by/at', /reviewed_by: currentUserId\(\)/.test(APP) && /reviewed_at: new Date\(\)\.toISOString\(\)/.test(APP));
 
 console.log('\n=== [4] 收藏夹 ===');
 check('题目指纹', /function questionFp/.test(QUIZ) && /WrongBook\.fpOf/.test(QUIZ));
 check('收藏写 favorites', /from\('favorites'\)\.insert/.test(QUIZ));
-check('防重 by question_fp', /question_fp: fp/.test(QUIZ));
-check('题目快照 question_json', /question_json: q/.test(QUIZ));
+check('防重 by question_fp', /question_fp: pick\.fp/.test(QUIZ));
+check('题目快照 question_json', /question_json: pick\.q/.test(QUIZ));
 check('每题收藏按钮', /data-qaction="fav-q"/.test(QUIZ));
 check('取消收藏', /from\('favorites'\)\.delete\(\)/.test(QUIZ));
 check('收藏夹页面存在', fs.existsSync(path.join(root, 'study-resources', 'favorites.html')));
 check('收藏夹脚本读两张表', /from\('favorite_groups'\)/.test(FAV) && /from\('favorites'\)/.test(FAV));
-check('一层分组无 parent_id', /group_id: null/.test(QUIZ) && !/parent_id/.test(FAV) && !/parent_id/.test(QUIZ));
+check('一层分组无 parent_id', /var gid = sel && sel\.value \? Number\(sel\.value\) : null/.test(QUIZ) && /group_id: gid/.test(QUIZ) && !/parent_id/.test(FAV) && !/parent_id/.test(QUIZ));
 check('三页有收藏夹入口', (HTML.match(/favorites\.html/g) || []).length >= 4);
 check('sync-assets 覆盖收藏页', /favorites\.html/.test(SYNC));
 

@@ -55,7 +55,9 @@
     aiCalls: 0,
     cloudReady: false,
     wrongUid: 'guest',
-    favs: {}
+    favs: {},
+    favGroups: [],
+    favPick: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -1589,44 +1591,140 @@
 
   async function loadFavorites() {
     state.favs = {};
+    state.favGroups = [];
     if (!state.session) return;
-    var r = await cloud.database.from('favorites').select('id,question_fp')
-      .eq('user_id', String(state.session.user.id));
+    var uid = String(state.session.user.id);
+    var r = await cloud.database.from('favorites').select('id,question_fp,group_id')
+      .eq('user_id', uid);
     if (!r.error && Array.isArray(r.data)) {
-      r.data.forEach(function (f) { if (f && f.question_fp) state.favs[String(f.question_fp)] = f.id; });
+      r.data.forEach(function (f) {
+        if (f && f.question_fp) state.favs[String(f.question_fp)] = { id: f.id, group_id: f.group_id == null ? null : String(f.group_id) };
+      });
     }
+    var g = await cloud.database.from('favorite_groups').select('id,name')
+      .eq('user_id', uid).order('created_at', { ascending: true });
+    if (!g.error && Array.isArray(g.data)) state.favGroups = g.data;
+  }
+
+  // 按当前界面状态重绘（原先的收藏按钮调用了不存在的 render()，导致按钮不刷新）
+  function render() {
+    if (state.mode === 'quiz' || state.mode === 'result') renderQuiz();
+    else if (state.mode === 'review') renderReview();
+    else if (state.mode === 'intro') enterIntro();
   }
 
   function favoriteBtn(q) {
     var on = !!state.favs[questionFp(q)];
-    return '<button class="btn btn-ghost btn-sm' + (on ? ' fav-on' : '') + '" data-qaction="fav-q" title="收藏这道题">' +
+    return '<button class="btn btn-ghost btn-sm' + (on ? ' fav-on' : '') + '" data-qaction="fav-q" title="收藏这道题 / 选择分组">' +
       (on ? '★ 已收藏' : '☆ 收藏') + '</button>';
   }
 
-  async function toggleFavorite(q) {
+  // 收藏弹窗：像 B 站那样先选收藏夹（单层分组，可当场新建）
+  function openFavPicker(q) {
     if (!state.session) { toast('请先登录后再收藏', 'err'); openLogin(); return; }
     var fp = questionFp(q);
-    var old = state.favs[fp];
-    if (old) {
-      var d = await cloud.database.from('favorites').delete().eq('id', old).eq('user_id', String(state.session.user.id));
-      if (d.error) { toast('取消收藏失败', 'err'); return; }
-      delete state.favs[fp];
-      toast('已取消收藏', 'ok');
+    var cur = state.favs[fp] || null;
+    state.favPick = { fp: fp, q: q, cur: cur };
+    renderFavPicker();
+  }
+
+  function renderFavPicker() {
+    var pick = state.favPick;
+    if (!pick) return;
+    var curGid = pick.cur && pick.cur.group_id != null ? String(pick.cur.group_id) : '';
+    var items = '<label class="fav-pick-item' + (curGid === '' ? ' active' : '') + '">' +
+        '<input type="radio" name="fav-gid" value=""' + (curGid === '' ? ' checked' : '') + ' /> <span>未分组</span></label>' +
+      (state.favGroups || []).map(function (g) {
+        var on = curGid === String(g.id);
+        return '<label class="fav-pick-item' + (on ? ' active' : '') + '">' +
+          '<input type="radio" name="fav-gid" value="' + esc(g.id) + '"' + (on ? ' checked' : '') + ' /> <span>' + esc(g.name) + '</span></label>';
+      }).join('');
+    showModal(modalHead(pick.cur ? '收藏的题目 · 调整分组' : '收藏这道题') +
+      '<div class="modal-body">' +
+        '<p class="small muted" style="margin-top:0">选择要放进的收藏分组（只有一层，不能嵌套）。</p>' +
+        '<div class="fav-pick-list">' + items + '</div>' +
+        '<div class="fav-new-row"><input id="fav-new-group" type="text" maxlength="30" placeholder="新建分组，如：生理学易错题" />' +
+          '<button type="button" class="btn btn-sm" data-qaction="fav-new-group">新建分组</button></div>' +
+      '</div>' +
+      '<div class="modal-foot">' +
+        (pick.cur ? '<button type="button" class="btn btn-danger" data-qaction="fav-unfav">取消收藏</button>' : '') +
+        '<button type="button" class="btn" data-qaction="close-modal">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-qaction="fav-save">' + (pick.cur ? '保存分组' : '收藏') + '</button>' +
+      '</div>');
+  }
+
+  function favGroupTitle(gid) {
+    var g = (state.favGroups || []).filter(function (x) { return String(x.id) === String(gid); })[0];
+    return g ? String(g.name || '') : '';
+  }
+
+  async function saveFavPick() {
+    var pick = state.favPick;
+    if (!pick || !state.session) return;
+    var sel = modalRoot.querySelector('input[name="fav-gid"]:checked');
+    var gid = sel && sel.value ? Number(sel.value) : null;
+    var uid = String(state.session.user.id);
+    var gname = gid == null ? '' : favGroupTitle(gid);
+    if (pick.cur) {
+      var u = await cloud.database.from('favorites').update({ group_id: gid })
+        .eq('id', pick.cur.id).eq('user_id', uid).select();
+      if (u.error) { toast('保存失败：' + errMessage(u.error, '请重试'), 'err'); return; }
+      pick.cur.group_id = gid == null ? null : String(gid);
+      state.favPick = null;
+      closeModal();
+      toast('已改到「' + (gname || '未分组') + '」', 'ok');
+      render();
     } else {
       var r = await cloud.database.from('favorites').insert({
-        user_id: String(state.session.user.id),
-        group_id: null,
+        user_id: uid,
+        group_id: gid,
         bank_id: state.bankId ? String(state.bankId) : (resourceId || null),
-        question_fp: fp,
-        question_json: q,
+        question_fp: pick.fp,
+        question_json: pick.q,
         note: ''
       }).select();
       if (r.error || !r.data || !r.data.length) {
         toast('收藏失败：' + errMessage(r.error, '请重试'), 'err'); return;
       }
-      state.favs[fp] = r.data[0].id;
-      toast('已收藏，可在「收藏夹」查看', 'ok');
+      state.favs[pick.fp] = { id: r.data[0].id, group_id: gid == null ? null : String(gid) };
+      state.favPick = null;
+      closeModal();
+      toast((gname ? '已收藏到「' + gname + '」' : '已收藏') + '，可在首页「更多 → 我的收藏夹」查看', 'ok');
+      render();
     }
+  }
+
+  async function createFavGroupInline() {
+    if (!state.session) return;
+    var input = $('fav-new-group');
+    var name = input ? String(input.value || '').trim() : '';
+    if (!name) { toast('请输入分组名称', 'err'); return; }
+    if ((state.favGroups || []).some(function (g) { return String(g.name) === name; })) {
+      toast('已有同名分组，换一个名字吧', 'err'); return;
+    }
+    var r = await cloud.database.from('favorite_groups').insert({
+      user_id: String(state.session.user.id), name: name
+    }).select();
+    if (r.error || !r.data || !r.data.length) {
+      toast('创建失败：' + errMessage(r.error, '请重试'), 'err'); return;
+    }
+    state.favGroups.push({ id: r.data[0].id, name: name });
+    renderFavPicker();
+    var radio = modalRoot.querySelector('input[name="fav-gid"][value="' + r.data[0].id + '"]');
+    if (radio) radio.checked = true;
+    toast('分组已创建并选中', 'ok');
+  }
+
+  async function unfavPick() {
+    var pick = state.favPick;
+    if (!pick || !pick.cur || !state.session) return;
+    var d = await cloud.database.from('favorites').delete()
+      .eq('id', pick.cur.id).eq('user_id', String(state.session.user.id));
+    if (d.error) { toast('取消收藏失败', 'err'); return; }
+    delete state.favs[pick.fp];
+    state.favPick = null;
+    closeModal();
+    toast('已取消收藏', 'ok');
     render();
   }
 
@@ -2523,7 +2621,10 @@
       'insert-after', 'del-q', 'add-opt', 'clear-opt', 'del-opt-at', 'split-ans', 'edit-bank', 'ai', 'adopt-ai',
       'ai-fill', 'export-docx', 'ocr-image', 'ocr-run', 'ai-retranscribe', 'toolkit', 'tk-clean', 'tk-dedup', 'tk-split', 'tk-fill-opt', 'tk-fill-ans'];
     if (loginRequired.indexOf(a) >= 0 && !needMaintain('题库维护仅对管理员和学生会开放，如需补充请提交「反馈建议」')) return;
-    if (a === 'fav-q') { await toggleFavorite(state.questions[state.index]); return; }
+    if (a === 'fav-q') { openFavPicker(state.questions[state.index]); return; }
+    if (a === 'fav-save') { await saveFavPick(); return; }
+    if (a === 'fav-new-group') { await createFavGroupInline(); return; }
+    if (a === 'fav-unfav') { await unfavPick(); return; }
     if (a === 'share-proposal') { openProposalForm(); return; }
     if (a === 'proposal-submit') { await submitProposal(); return; }
     if (a === 'ai-login') { needMaintain('AI 生成仅对管理员和学生会开放'); return; }
@@ -2535,8 +2636,8 @@
       closeModal(); toast('识别提示词已保存到本机', 'ok'); return;
     }
     if (a === 'ocr-prompt-reset') { setOcrPrompt(''); closeModal(); toast('已恢复默认提示词', 'ok'); return; }
-    if (a === 'backdrop') { if (e.target === el) closeModal(); return; }
-    if (a === 'close-modal') { closeModal(); return; }
+    if (a === 'backdrop') { if (e.target === el) { state.favPick = null; closeModal(); } return; }
+    if (a === 'close-modal') { state.favPick = null; closeModal(); return; }
     if (a === 'login') { openLogin(); return; }
     if (a === 'auth-tab') { switchAuthTab(el.dataset.tab); return; }
     if (a === 'send-otp') { await sendOtp(); return; }
