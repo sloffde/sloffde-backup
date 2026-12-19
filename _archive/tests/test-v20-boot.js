@@ -253,6 +253,53 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
   }
 
+  console.log('\n[10] 顶栏「更多」菜单（真实解析顺序：<head> 的 auth.js 先于 #app 执行）');
+  {
+    // 用 runScripts:'dangerously' 内联脚本，真实复现浏览器解析顺序与 readyState：
+    // auth.js 在 <head> 执行时 #app 尚未解析，DOMContentLoaded 时 #app 才就位。
+    const inlined = SRC('index.html')
+      .replace(/<script[^>]*src="[^"]*cdn\.jsdelivr[^"]*"[^>]*><\/script>/g, '')
+      .replace(/<script[^>]*src="[^"]*vendor\/[^"]*"[^>]*><\/script>/g, '')
+      .replace(/<script[^>]*src="([^"?]+\.js)(?:\?[^"]*)?"[^>]*><\/script>/g, (all, f) => '<script>' + SRC(f) + '</script>');
+    const cloud = makeCloud(null, { user: { id: 'u1', email: 's@zju.edu.cn' } });
+    const errs = [];
+    const dom = new JSDOM(inlined, {
+      url: 'https://example.test/index.html', pretendToBeVisual: true, runScripts: 'dangerously',
+      beforeParse(w) {
+        w.WorkBuddyCloud = { createWorkBuddyCloud: () => cloud };
+        w.APP_PUBLIC_CONFIG = {
+          endpoint: 'x', oauthRelayBaseUrl: 'y', publishableKey: 'z',
+          version: VERSION, shareCode: 'IRVZDGUFPK', initialAdminEmail: '3250105364@zju.edu.cn', privateFileQuota: 20
+        };
+        try { Object.defineProperty(w, 'localStorage', { value: makeStorage(), configurable: true }); } catch (e) {}
+        try { Object.defineProperty(w, 'sessionStorage', { value: makeStorage(), configurable: true }); } catch (e) {}
+        w.scrollTo = () => {};
+        w.URL.createObjectURL = () => 'blob:x';
+        w.URL.revokeObjectURL = () => {};
+        w.addEventListener('error', (e) => errs.push(String(e.message || e.error)));
+      }
+    });
+    const w = dom.window;
+    await sleep(300);
+    const doc = w.document;
+    const moreBtn = doc.getElementById('nav-more');
+    const moreMenu = doc.getElementById('nav-more-menu');
+    moreBtn.click();
+    check('点击「更多」菜单保持展开', moreMenu.classList.contains('open'), 'open=' + moreMenu.classList.contains('open'));
+    moreBtn.click();
+    check('再次点击「更多」可收起', !moreMenu.classList.contains('open'));
+    moreBtn.click();
+    const item = moreMenu.querySelector('[data-view="myfiles"]');
+    check('「更多」菜单选项可点击进入', !!item);
+    if (item) {
+      item.click();
+      await sleep(100);
+      check('点「我的文件」切到我的文件页', /我的文件/.test(doc.getElementById('app').textContent));
+    }
+    check('真实时序下无脚本错误', errs.length === 0, errs.slice(0, 3).join(' | '));
+    dom.window.close();
+  }
+
   console.log('\n结果：' + pass + ' 通过 / ' + fail + ' 失败');
   process.exit(fail ? 1 : 0);
 })();

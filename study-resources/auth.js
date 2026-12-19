@@ -412,8 +412,10 @@
   // index.html 由 app.js 处理导航；这里只在没有 #app 的两个子页面生效，
   // 保证三页使用同一套导航项、同一个搜索框，避免「进错题本后半段菜单消失」。
   (function initSubpageNav() {
-    if (document.getElementById('app')) return;
     function setup() {
+      // 必须等 DOM 就绪后再判断：auth.js 在 <head> 加载时 #app 尚未解析，
+      // 提前判断会让首页也注册这套监听，与 app.js 的「更多」菜单开关互相抵消。
+      if (document.getElementById('app')) return;
       function homeHref() { return link('./'); }
       function applyHashLinks() {
         document.querySelectorAll('[data-nav-hash]').forEach(function (el) {
