@@ -1,0 +1,7 @@
+{
+  "name": "sloffde-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SLOFFDE MCP Streamable HTTP server (CloudBase HTTP function)",
+  "main": "http-server.js"
+}

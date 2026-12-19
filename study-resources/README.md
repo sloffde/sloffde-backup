@@ -1,8 +1,18 @@
 # SLOFFDE · 本科医学生学习资料共享平台
 
-静态站点 + WorkBuddy 云后端（PostgreSQL / Storage / Auth）的本科医学生资料共享平台。
+静态站点 + 腾讯云 CloudBase 后端（PostgreSQL / pgstore / Auth）的本科医学生资料共享平台。
 
-**线上地址**：https://study-resources-96400.app.workbuddy.host/?sharecode=IRVZDGUFPK
+**线上地址**：https://sloffde-bright-mongoose-d4frw1veb46b44c5.webapps.tcloudbase.com/
+
+- 环境：`bright-mongoose-d4frw1veb46b44c5`（国内站，上海）
+- 应用服务名：`sloffde`
+- 目标域名：`www.yixuexueye.cn`（需 SSL 证书、DNS TXT 归属校验与 CNAME 解析后绑定）
+- 后端已全量迁移到 CloudBase：20 张业务表、595 行数据、279 个文件、17 个用户账号，前端不再依赖 WorkBuddy Cloud。
+- `cloudbase-adapter.js` 把 CloudBase SDK 包装成原项目使用的接口，业务代码无需逐处改写。
+- 登录方式：用户名密码（管理员发放邮箱账号与临时密码）；旧 OAuth 登录已下线。
+- 迁移脚本与用户临时密码清单位于项目根目录 `tools/` 与 `cloudbase/`（请勿公开临时密码清单）。
+- 首页（v3.4）为极简搜索门户：保留站点文字、居中窄搜索框、下方「历年题 / 学习笔记」两个入口；**顶栏导航只在非首页视图与其它页面显示**（`body.home-mode` 控制，见 `styles.css`）。
+- 已开放 MCP 只读接口：`https://bright-mongoose-d4frw1veb46b44c5-1546088574.ap-shanghai.app.tcloudbase.com/mcp`，用户说明见 `mcp.html`，服务端源码见项目根 `mcp/` 与云函数 `cloudfunctions/sloffde-mcp/`。
 
 ## 角色体系（v2.0）
 
@@ -24,9 +34,12 @@
 | `quiz.html` / `quiz.js` | 答题页：题库加载、识别、AI 解析（自带额度）、私密题库（`?pf=<id>`） |
 | `ai-client.js` | AI 接口客户端：OpenAI 兼容调用、SSE 流式、用量统计、`⚙ AI 接口设置` 弹窗（Key 只存本机） |
 | `wrong.html` / `wrong.js` / `wrong-store.js` | 错题本：localStorage 缓存 + 登录后云端同步（防抖上传、失败降级） |
-| `auth.js` | 三页共用的登录弹窗、用户区、角色获取（`AppAuth`） |
-| `manual.html` | 完整操作手册 |
-| `config.js` | 公开配置：endpoint / publishableKey（**非密钥**）+ `version` / `shareCode` / `initialAdminEmail` |
+| `auth.js` | 三页共用的密码登录弹窗、用户区、角色获取（`AppAuth`） |
+| `cloudbase-adapter.js` | CloudBase SDK 适配层：兼容原 `WorkBuddyCloud` 接口，负责数据库 / 登录 / 文件 |
+| `footer.js` | 全站统一页脚：显示备案号（`config.js` 的 `icpNumber`） |
+| `manual.html` | 完整操作手册（带顶栏导航） |
+| `mcp.html` | MCP 接入说明页：端点、客户端配置、工具清单、curl 示例 |
+| `config.js` | 公开配置：CloudBase env / publishableKey（**非密钥**）+ `version` / `shareCode` / `icpNumber` |
 | `styles.css` / `quiz.css` / `wrong.css` | 样式 |
 | `vendor/` | 第三方库：JSZip / docx-preview / SheetJS / PDF.js / marked / DOMPurify |
 | `tools/sync-assets.js` | 把 HTML 里所有 `?v=` 版本号同步成 `config.js` 的 `version` |
@@ -51,6 +64,12 @@ node tools/sync-assets.js
 关键函数：`role_of()` / `is_admin()` / `can_edit()` / `admin_exists()` / `claim_initial_admin()` / `transfer_admin()` / `track_visit()` / `private_files_guard()`。
 
 存储：公开资料走 `shared/<uid>/resources/`；私密文件走 `shared/<uid>/private/`，仅本人可读写、admin + manager 可读（审核预览）。
+
+## MCP 接口（v3.4）
+
+- 传输：Streamable HTTP（JSON-RPC 2.0），由 CloudBase HTTP 云函数 `sloffde-mcp` + 网关路由 `/mcp` 提供；本地也可以用 `node ../mcp/stdio-server.js`（stdio）或 `node ../mcp/http-server.js`（HTTP，端口 9000）。
+- 工具：`site_info`、`site_stats`、`list_subjects`、`list_folders`、`search_resources`、`get_resource`、`list_quiz_banks`，只读访问 CloudBase 公开数据，`get_resource` 会返回限时签名下载直链。
+- 客户端配置、curl 示例与工具参数详见 `mcp.html` 与 `../mcp/README.md`。
 
 ## 本地运行
 

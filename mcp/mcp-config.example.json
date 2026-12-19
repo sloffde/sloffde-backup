@@ -1,0 +1,23 @@
+{
+  "_说明": "把下面对应的片段复制到你的 AI 客户端的 MCP 配置里（Claude Desktop / Cursor / WorkBuddy 自定义连接器等）。两种方式选一种即可。",
+
+  "stdio_本地方式": {
+    "mcpServers": {
+      "sloffde": {
+        "command": "node",
+        "args": ["C:/Users/zhn08/WorkBuddy/2026-11-29-12-56-22/mcp/stdio-server.js"]
+      }
+    }
+  },
+
+  "http_远程方式": {
+    "mcpServers": {
+      "sloffde-http": {
+        "type": "streamableHttp",
+        "url": "https://bright-mongoose-d4frw1veb46b44c5-1546088574.ap-shanghai.app.tcloudbase.com/mcp"
+      }
+    }
+  },
+
+  "curl_直接调用示例": "curl -s -X POST 'https://bright-mongoose-d4frw1veb46b44c5-1546088574.ap-shanghai.app.tcloudbase.com/mcp' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"search_resources\",\"arguments\":{\"query\":\"解剖\",\"limit\":3}}}'"
+}

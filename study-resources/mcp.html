@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCP 接入 · SLOFFDE</title>
+  <link rel="stylesheet" href="styles.css?v=20261219v34" />
+  <style>
+    .mcp-doc { max-width: 860px; margin: 0 auto; padding: 26px 20px 60px; }
+    .mcp-hero { background: linear-gradient(135deg, #00695c, #004d40); color: #fff; border-radius: 18px; padding: 28px 30px; }
+    .mcp-hero h1 { margin: 0 0 6px; font-size: 26px; }
+    .mcp-hero p { margin: 0; opacity: .9; font-size: 14px; line-height: 1.8; }
+    .mcp-sec { margin-top: 26px; }
+    .mcp-sec h2 { font-size: 18px; margin: 0 0 10px; color: var(--teal-800); }
+    .mcp-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+    .mcp-code { background: #0f2c28; color: #d5f5ee; border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.7 Consolas, Monaco, monospace; white-space: pre; margin: 10px 0 0; }
+    .mcp-url { display: inline-block; background: var(--teal-soft); color: var(--teal-800); border-radius: 8px; padding: 8px 12px; font: 13px/1.5 Consolas, Monaco, monospace; word-break: break-all; }
+    .mcp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .mcp-table th, .mcp-table td { border-bottom: 1px solid var(--border); padding: 9px 8px; text-align: left; vertical-align: top; }
+    .mcp-table th { color: var(--muted); font-size: 12.5px; }
+    .mcp-note { font-size: 13px; color: var(--muted); line-height: 1.8; }
+    .mcp-badge { display: inline-block; background: var(--amber-soft); color: #8a5a00; border-radius: 999px; font-size: 11.5px; font-weight: 700; padding: 3px 10px; margin-left: 8px; }
+  </style>
+  <script src="config.js?v=20261219v34"></script>
+  <script src="footer.js?v=20261219v34"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" style="text-decoration:none">
+        <span class="brand-mark">S</span>
+        <span><b>SLO</b><em>FFDE</em></span>
+      </a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="./">首页</a>
+        <a class="nav-link" href="./#papers">历年题</a>
+        <a class="nav-link" href="./#notes">学习笔记</a>
+        <a class="nav-link" href="./#library">资料库</a>
+        <a class="nav-link" href="wrong.html">错题本</a>
+        <a class="nav-link" href="favorites.html">收藏夹</a>
+        <a class="nav-link" href="manual.html">操作手册</a>
+        <a class="nav-link active" href="mcp.html">MCP 接入</a>
+      </nav>
+      <div class="user-area" id="user-area"></div>
+    </div>
+  </header>
+
+  <main class="mcp-doc">
+    <section class="mcp-hero">
+      <h1>MCP 接入 <span class="mcp-badge">只读 · 公开</span></h1>
+      <p>本站已开放 MCP（Model Context Protocol）接口。在支持 MCP 的 AI 客户端里添加下面这个服务后，就可以直接用自然语言检索本站资料：<br />例如「帮我找系统解剖学的历年题」「列出大二的科目」。</p>
+    </section>
+
+    <section class="mcp-sec">
+      <h2>1. 服务地址</h2>
+      <div class="mcp-card">
+        <div class="mcp-url" id="mcp-endpoint">https://bright-mongoose-d4frw1veb46b44c5-1546088574.ap-shanghai.app.tcloudbase.com/mcp</div>
+        <p class="mcp-note" style="margin:10px 0 0">传输方式：Streamable HTTP（JSON-RPC 2.0）。无需账号密码，只读公开资料；不会修改网站数据。</p>
+      </div>
+    </section>
+
+    <section class="mcp-sec">
+      <h2>2. 在 AI 客户端里添加（推荐）</h2>
+      <div class="mcp-card">
+        <p class="mcp-note" style="margin:0 0 8px">把下面这段加到 Claude Desktop / Cursor / WorkBuddy 等客户端的 MCP 配置里：</p>
+        <pre class="mcp-code">{
+  "mcpServers": {
+    "sloffde": {
+      "type": "streamableHttp",
+      "url": "https://bright-mongoose-d4frw1veb46b44c5-1546088574.ap-shanghai.app.tcloudbase.com/mcp"
+    }
+  }
+}</pre>
+        <p class="mcp-note" style="margin:10px 0 0">添加后重启客户端，在工具列表里能看到 <b>sloffde</b> 的 7 个工具即表示成功。</p>
+      </div>
+    </section>
+
+    <section class="mcp-sec">
+      <h2>3. 可调用的工具</h2>
+      <div class="mcp-card" style="padding:6px 18px">
+        <table class="mcp-table">
+          <thead><tr><th>工具</th><th>作用</th><th>主要参数</th></tr></thead>
+          <tbody>
+            <tr><td>site_info</td><td>站点信息、备案号、工具清单</td><td>无</td></tr>
+            <tr><td>site_stats</td><td>资料 / 科目 / 文件夹 / 题库统计</td><td>无</td></tr>
+            <tr><td>list_subjects</td><td>列出年级与科目</td><td>grade</td></tr>
+            <tr><td>list_folders</td><td>列出归档文件夹</td><td>subject、doc_type</td></tr>
+            <tr><td>search_resources</td><td><b>按关键词检索资料</b></td><td>query、doc_type、grade、subject、limit</td></tr>
+            <tr><td>get_resource</td><td>资料详情 + 限时下载直链</td><td>id</td></tr>
+            <tr><td>list_quiz_banks</td><td>可刷题的题库列表</td><td>subject、include_questions、limit</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="mcp-sec">
+      <h2>4. 直接调用（调试用）</h2>
+      <div class="mcp-card">
+        <pre class="mcp-code">curl -s -X POST 'https://bright-mongoose-d4frw1veb46b44c5-1546088574.ap-shanghai.app.tcloudbase.com/mcp' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_resources","arguments":{"query":"解剖","limit":3}}}'</pre>
+        <p class="mcp-note" style="margin:10px 0 0">也可以把 <code>method</code> 换成 <code>initialize</code>、<code>tools/list</code>、<code>ping</code>。</p>
+      </div>
+    </section>
+
+    <section class="mcp-sec">
+      <h2>5. 本地运行（可选）</h2>
+      <div class="mcp-card">
+        <p class="mcp-note" style="margin:0">项目目录 <code>mcp/</code> 下有零依赖的 Node 服务：<code>node mcp/stdio-server.js</code>（stdio 方式）或 <code>node mcp/http-server.js</code>（本地 HTTP，端口 9000）。详见 <code>mcp/README.md</code>。</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

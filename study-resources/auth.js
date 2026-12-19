@@ -8,12 +8,12 @@
 
   var cfg = window.APP_PUBLIC_CONFIG || {};
   var cloud = null;
-  if (window.WorkBuddyCloud && cfg.endpoint && cfg.publishableKey) {
+  if (window.WorkBuddyCloud && cfg.cloudbaseEnv && cfg.cloudbasePublishableKey) {
     try {
       cloud = WorkBuddyCloud.createWorkBuddyCloud({
-        endpoint: cfg.endpoint,
-        oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
-        publishableKey: cfg.publishableKey
+        env: cfg.cloudbaseEnv,
+        region: cfg.cloudbaseRegion,
+        publishableKey: cfg.cloudbasePublishableKey
       });
     } catch (e) { cloud = null; }
   }
@@ -191,39 +191,15 @@
   }
 
   function renderModal() {
-    var tabs = '<div class="auth-tabs">' +
-      '<button type="button" class="auth-tab' + (state.tab === 'login' ? ' active' : '') + '" data-auth-action="tab" data-tab="login">密码登录</button>' +
-      '<button type="button" class="auth-tab' + (state.tab === 'register' ? ' active' : '') + '" data-auth-action="tab" data-tab="register">注册账号</button>' +
-      '<button type="button" class="auth-tab' + (state.tab === 'otp' ? ' active' : '') + '" data-auth-action="tab" data-tab="otp">验证码登录</button>' +
-      '</div>';
-    var body = '';
-    if (state.tab === 'login') {
-      body = '<p class="small muted" style="margin-top:0">用注册的邮箱和密码登录。忘记密码可用「验证码登录」进入。</p>' +
-        '<div class="form-field"><label for="pw-email">邮箱地址</label><input id="pw-email" type="email" placeholder="例如：name@example.com" autocomplete="username" /></div>' +
-        '<div class="form-field" style="margin-top:10px"><label for="pw-pass">密码</label><input id="pw-pass" type="password" placeholder="请输入密码" autocomplete="current-password" /></div>';
-    } else if (state.tab === 'register') {
-      body = '<p class="small muted" style="margin-top:0">注册后即可用邮箱+密码登录，需邮箱验证码验证。上传资料请使用「我的文件」。</p>' +
-        '<div class="form-field"><label for="reg-email">邮箱地址</label><input id="reg-email" type="email" placeholder="例如：name@example.com" autocomplete="username" /></div>' +
-        '<div class="form-field" style="margin-top:10px"><label for="reg-pass">设置密码（至少 6 位）</label><input id="reg-pass" type="password" placeholder="至少 6 位" autocomplete="new-password" /></div>' +
-        '<div class="form-field" style="margin-top:10px"><label for="reg-pass2">确认密码</label><input id="reg-pass2" type="password" placeholder="再次输入密码" autocomplete="new-password" /></div>' +
-        '<div style="margin:12px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-          '<button class="btn" data-auth-action="send-otp" id="send-otp-btn">获取验证码</button>' +
-          '<input id="otp-code" inputmode="numeric" placeholder="邮件中的验证码" autocomplete="one-time-code" style="max-width:200px" />' +
-        '</div>';
-    } else {
-      body = '<p class="small muted" style="margin-top:0">免密码登录，适合老账号或忘记密码时使用。输入邮箱获取验证码即可。</p>' +
-        '<div class="form-field"><label for="otp-email">邮箱地址</label><input id="otp-email" type="email" placeholder="例如：name@example.com" autocomplete="email" /></div>' +
-        '<div style="margin:12px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-          '<button class="btn" data-auth-action="send-otp" id="send-otp-btn">获取验证码</button>' +
-          '<input id="otp-code" inputmode="numeric" placeholder="邮件中的验证码" autocomplete="one-time-code" style="max-width:200px" />' +
-        '</div>';
-    }
-    var footLabel = state.tab === 'login' ? '登录' : state.tab === 'register' ? '注册并登录' : '登录';
+    state.tab = 'login';
+    var body = '<p class="small muted" style="margin-top:0">用管理员发放的邮箱账号和初始密码登录。初始密码请向站长获取。</p>' +
+      '<div class="form-field"><label for="pw-email">邮箱地址</label><input id="pw-email" type="email" placeholder="例如：name@example.com" autocomplete="username" /></div>' +
+      '<div class="form-field" style="margin-top:10px"><label for="pw-pass">密码</label><input id="pw-pass" type="password" placeholder="请输入密码" autocomplete="current-password" /></div>';
     showModal(
-      modalHead('账号登录') + '<div class="modal-body">' + tabs + body +
+      modalHead('账号登录') + '<div class="modal-body">' + body +
       '<div class="error-text" id="auth-error"></div>' +
       '<div class="small muted" id="otp-hint"></div></div>' +
-      '<div class="modal-foot"><button class="btn btn-primary" data-auth-action="do-auth">' + footLabel + '</button></div>'
+      '<div class="modal-foot"><button class="btn btn-primary" data-auth-action="do-auth">登录</button></div>'
     );
   }
 
@@ -267,34 +243,13 @@
     if (state.loading) return;
     state.loading = true;
     try {
-      if (state.tab === 'login') {
-        var email = ((document.getElementById('pw-email') || {}).value || '').trim();
-        var pass = ((document.getElementById('pw-pass') || {}).value || '');
-        if (!validEmail(email)) { authError('请填写正确的邮箱地址'); return; }
-        if (!pass) { authError('请填写密码'); return; }
-        var r = await cloud.auth.signInWithPassword({ email: email, password: pass });
-        if (r.error || !r.data) { authError(errMessage(r.error, '邮箱或密码不正确')); return; }
-        state.session = r.data;
-      } else {
-        var code = ((document.getElementById('otp-code') || {}).value || '').trim();
-        if (!state.pendingOtp) { authError('请先点击“获取验证码”'); return; }
-        if (!code) { authError('请填写验证码'); return; }
-        var payload = {
-          email: state.pendingOtp.email,
-          verificationId: state.pendingOtp.verificationId,
-          isExistingUser: state.pendingOtp.isExistingUser,
-          token: code
-        };
-        if (state.tab === 'register') {
-          var pw = ((document.getElementById('reg-pass') || {}).value || '');
-          if (pw.length < 6) { authError('密码至少需要 6 位'); return; }
-          payload.password = pw;
-        }
-        var res = await cloud.auth.verifyOtp(payload);
-        if (res.error || !res.data) { authError(errMessage(res.error, '验证码错误或已过期')); return; }
-        state.session = res.data;
-        state.pendingOtp = null;
-      }
+      var email = ((document.getElementById('pw-email') || {}).value || '').trim();
+      var pass = ((document.getElementById('pw-pass') || {}).value || '');
+      if (!validEmail(email)) { authError('请填写正确的邮箱地址'); return; }
+      if (!pass) { authError('请填写密码'); return; }
+      var r = await cloud.auth.signInWithPassword({ email: email, password: pass });
+      if (r.error || !r.data) { authError(errMessage(r.error, '邮箱或密码不正确')); return; }
+      state.session = r.data;
       await fetchRole(state.session);
       await loadProfileName();
       await loadUnreadNotices();

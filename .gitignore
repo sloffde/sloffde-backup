@@ -7,3 +7,9 @@ Thumbs.db
 # 内部工作目录与工具产物
 .workbuddy/
 .wbapp_*.genie
+
+# 迁移敏感产物：临时密码、邮箱/UID 映射、全量数据导出（禁止提交到 GitHub）
+cloudbase/temp-passwords.csv
+cloudbase/migration-mapping.json
+cloudbase/export/
+cloudbase/file-migration-log.json

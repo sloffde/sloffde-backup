@@ -1,15 +1,22 @@
 // 应用的公开配置。这些值只用于标识应用，不含任何管理权限。
 window.APP_PUBLIC_CONFIG = {
   resourceId: "wbcs_kZCcxSkFWnxI2Bc85MxJdq",
-  endpoint: "https://study-resources-96400.app.workbuddy.host",
-  oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
-  publishableKey: "wbpk_dNZqkNCAbXdS7Matxmc6KX_sHNk5Q0YeCflZkCdAC91B6oOq52qs5a2",
+
+  // 后端已迁移到腾讯云 CloudBase（不再使用 WorkBuddy Cloud）
+  cloudbaseEnv: "bright-mongoose-d4frw1veb46b44c5",
+  cloudbaseRegion: "ap-shanghai",
+  cloudbasePublishableKey: "eyJhbGciOiJSUzI1NiIsImtpZCI6Ijc4OWFjOGJlLThmNjQtNDVjMS1iNTllLWRlMzFmMzJlMGYwOCJ9.eyJpc3MiOiJodHRwczovL2JyaWdodC1tb25nb29zZS1kNGZydzF2ZWI0NmI0NGM1LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJicmlnaHQtbW9uZ29vc2UtZDRmcncxdmViNDZiNDRjNSIsImV4cCI6NDEwMTM3Mjk0MiwiaWF0IjoxNzk3Njg5NzQyLCJub25jZSI6Ii1DVDMyTmw4VC1XNzJvQ1Z3SmVYN1EiLCJhdF9oYXNoIjoiLUNUMzJObDhULVc3Mm9DVndKZVg3USIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJicmlnaHQtbW9uZ29vc2UtZDRmcncxdmViNDZiNDRjNSIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.jlERld-oor5le_XWRCk1EJEn8vAyIUSmOHBdhwSeMXaNthfEseexrxHsCJsd8QkZeQ_vcRZtHugTTn7ibBmtYgmgeQWobv8EsKNw2bnqwH2XiByf97hwO1JPmV04G_ahbf397sXYBmjvfvp4g3Tih6Xu3RfhDB9QqzBUvAVPIm2sCp6btSKbe-UdsyJPfL2EcJYZPSLeg8xKWHP_FgfJyE0nahk5RSTq-lCtHNa4cGTKU1NrU14EdFRw1n9mMOuq0HDjxXBK_OxGSZQCa9hwsklwVXeqXYkUKFJFpZPHBmC2B8C2xC27Xrm00I-Cqy0jaoRYs6Md0bGXYgbJIQC_sA",
+  cloudbaseBucket: "sloffde",
+  endpoint: "https://bright-mongoose-d4frw1veb46b44c5.api.tcloudbasegateway.com",
 
   // 版本号：改完任何静态资源后只需要改这一行，再运行 tools/sync-assets.js
-  version: "20261219v30",
+  version: "20261219v34",
 
   // 分享码：全站链接统一从这里取，不要再硬编码
   shareCode: "IRVZDGUFPK",
+
+  // ICP 备案号：部署到国内域名后填在页脚，链接统一指向工信部备案查询
+  icpNumber: "浙ICP备2026110391号",
 
   // 初始管理员邮箱：roles 表为空时只有该邮箱可自动成为 admin（数据库策略同样校验）
   initialAdminEmail: "3250105364@zju.edu.cn",

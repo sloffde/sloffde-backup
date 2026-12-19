@@ -787,6 +787,9 @@
   function render() {
     normalizeView();
     ensureMoreMenu();
+    // 首页搜索门户：只有「纯首页」隐藏顶栏导航；检索结果、栏目页、子页面都显示
+    var homeOnly = !state.keyword.trim() && state.view === 'home' && !state.folderId && !state.linksOpen;
+    document.body.classList.toggle('home-mode', homeOnly);
     // 后台仅 admin / manager 可进；普通用户被踢回首页
     if (state.view === 'admin' && !canEdit()) state.view = 'home';
     if (state.view === 'myfiles' && !state.session) state.view = 'home';
@@ -829,28 +832,32 @@
     var nPapers = state.resources.filter(function (r) { return r.doc_type === '历年题'; }).length;
     var nNotes = state.resources.filter(function (r) { return r.doc_type === '学习笔记'; }).length;
     var nSub = state.subjects.length;
-    return '<div class="home-stage">' +
-      '<section class="hero">' +
-      '<div class="hero-left">' +
-        '<div class="hero-logo">SLO<span>FFDE</span></div>' +
-        '<div class="hero-sub">本科医学生学习资料共享平台</div>' +
-        '<div class="hero-org">医学院学生会学术实践部</div>' +
-        '<div class="hero-stats">' +
-          '<span><b>' + state.resources.length + '</b>份资料</span>' +
-          '<span><b>' + nSub + '</b>门科目</span>' +
-          '<span><b>' + state.folders.length + '</b>个归档文件夹</span>' +
-        '</div>' +
+    // 极简搜索门户：文字沿用站点原文，搜索框居中且比参考示例更窄更矮，
+    // 下方保留「历年题 / 学习笔记」两个入口；此视图下顶栏导航不显示。
+    return '<div class="g-home">' +
+      '<div class="g-badge"><span class="g-dot"></span>SLOFFDE · 本科医学生学习资料共享平台</div>' +
+      '<div class="g-eyebrow">Medical Learning Hub</div>' +
+      '<h1 class="g-title">SLOFFDE</h1>' +
+      '<div class="g-sub">本科医学生学习资料共享平台</div>' +
+      '<div class="g-org">医学院学生会学术实践部</div>' +
+      '<div class="g-search">' +
+        '<span class="g-sic" aria-hidden="true">⌕</span>' +
+        '<input id="home-search" type="search" autocomplete="off" aria-label="检索资料" ' +
+               'placeholder="搜索资料：标题 / 科目 / 章节 / 知识点…" />' +
+        '<button class="g-search-go" type="button" data-action="home-search" aria-label="搜索" title="搜索">➤</button>' +
       '</div>' +
-      '<div class="hero-cards">' +
-        '<button class="hero-card" data-action="go" data-view="papers"><div class="t">历年题</div><div class="d">交互式选择题 / 问答卡刷题</div><span class="go">' + (nPapers ? nPapers + ' 份 · ' : '') + '开始刷题 →</span></button>' +
-        '<button class="hero-card" data-action="go" data-view="notes"><div class="t">学习笔记</div><div class="d">按年级 / 科目 / 章节浏览</div><span class="go">' + (nNotes ? nNotes + ' 份 · ' : '') + '去翻笔记 →</span></button>' +
+      '<div class="g-opts">' +
+        '<button class="g-opt" data-action="go" data-view="papers"><span class="g-ico">📝</span><span>历年题<small>' + (nPapers ? nPapers + ' 份 · ' : '') + '交互式刷题</small></span></button>' +
+        '<button class="g-opt" data-action="go" data-view="notes"><span class="g-ico">📚</span><span>学习笔记<small>' + (nNotes ? nNotes + ' 份 · ' : '') + '按科目浏览</small></span></button>' +
       '</div>' +
-      '<div class="hero-note">' +
-        '<span>⚠️ 资料由本科生整理，仅供学习交流，<b>不作为临床诊疗依据</b>。</span>' +
-        '<button data-action="go" data-view="disclaimer">免责声明 →</button>' +
+      '<div class="g-stats">' +
+        '<span><b>' + state.resources.length + '</b>份资料</span>' +
+        '<span><b>' + nSub + '</b>门科目</span>' +
+        '<span><b>' + state.folders.length + '</b>个归档文件夹</span>' +
       '</div>' +
-      '</section>' +
-      '<div class="site-foot">SLOFFDE · 独立项目 · v' + APP_VERSION + ' · 内容格式兼容 Ginkgo / MkDocs（MIT）</div>' +
+      '<div class="g-note">⚠️ 资料由本科生整理，仅供学习交流，<b>不作为临床诊疗依据</b>。 ' +
+        '<button data-action="go" data-view="disclaimer">免责声明 →</button></div>' +
+      '<div class="g-foot">SLOFFDE · 独立项目 · v' + APP_VERSION + ' · 内容格式兼容 Ginkgo / MkDocs（MIT）</div>' +
       '</div>';
   }
 
@@ -4058,6 +4065,7 @@
     if (action === 'link-top') { await moveLink(el.dataset.id, 'top'); return; }
     if (action === 'link-up') { await moveLink(el.dataset.id, 'up'); return; }
     if (action === 'link-down') { await moveLink(el.dataset.id, 'down'); return; }
+    if (action === 'home-search') { submitHomeSearch(); return; }
     if (action === 'go') { if (['myfiles', 'favs', 'profile', 'notices'].indexOf(el.dataset.view) >= 0 && !state.session) { toast('请先登录', 'err'); openLogin(); return; } pushNav(); state.view = el.dataset.view; state.keyword = ''; state.grade = '全部'; state.subject = '全部'; state.folderId = null; state.select = false; state.picked = {}; closeNav(); syncSearchInput(); render(); return; }
     if (action === 'nav-back') { navBack(); return; }
     if (action === 'clear-search') { state.keyword = ''; state.select = false; state.picked = {}; syncSearchInput(); render(); return; }
@@ -4454,8 +4462,22 @@
   function syncSearchInput() {
     var el = document.getElementById('global-search');
     if (el && el.value !== state.keyword) el.value = state.keyword;
+    var hs = document.getElementById('home-search');
+    if (hs && hs.value !== state.keyword) hs.value = state.keyword;
     var clearBtn = document.getElementById('global-search-clear');
     if (clearBtn) clearBtn.style.display = state.keyword ? '' : 'none';
+  }
+
+  // 首页搜索门户：回车或点箭头后进入全站检索结果页（顶栏导航随之出现）
+  function submitHomeSearch() {
+    var el = document.getElementById('home-search');
+    var v = el ? String(el.value || '').trim().slice(0, 120) : '';
+    if (!v) { if (el) el.focus(); return; }
+    state.keyword = v;
+    state.select = false;
+    state.picked = {};
+    syncSearchInput();
+    render();
   }
 
   document.addEventListener('change', function (e) {
@@ -4491,6 +4513,11 @@
   });
 
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target && e.target.id === 'home-search') {
+      e.preventDefault();
+      submitHomeSearch();
+      return;
+    }
     if (e.key !== 'Escape') return;
     if (state.linksOpen) { closeLinks(); return; }
     if (document.querySelector('.pop-menu.open')) { closePops(); return; }

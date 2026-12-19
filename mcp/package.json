@@ -1,0 +1,12 @@
+{
+  "name": "sloffde-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SLOFFDE 学习资料库的 MCP 服务（stdio / Streamable HTTP，只读）",
+  "main": "mcp-core.js",
+  "scripts": {
+    "stdio": "node stdio-server.js",
+    "http": "node http-server.js"
+  },
+  "engines": { "node": ">=18" }
+}

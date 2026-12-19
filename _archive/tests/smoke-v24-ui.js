@@ -14,7 +14,7 @@ function makeDom() {
     <header><div class="user-area" id="user-area"></div></header>
   </body></html>`, { url: 'https://example.test/', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
-  w.APP_PUBLIC_CONFIG = { endpoint: 'https://x.test', publishableKey: 'pk_test', oauthRelayBaseUrl: 'https://x.test', shareCode: 'X', privateFileQuota: 20, initialAdminEmail: 'a@b.com' };
+  w.APP_PUBLIC_CONFIG = { endpoint: 'https://x.test', publishableKey: 'pk_test', oauthRelayBaseUrl: 'https://x.test', cloudbaseEnv: 'test-env', cloudbaseRegion: 'ap-shanghai', cloudbasePublishableKey: 'cb_pk_test', cloudbaseBucket: 'sloffde', shareCode: 'X', privateFileQuota: 20, initialAdminEmail: 'a@b.com' };
   const fakeCloud = {
     auth: { getSession: async () => ({ data: null }), sendOtp: async () => ({ error: null, data: {} }), signOut: async () => {}, verifyOtp: async () => ({ data: null }) },
     database: {
@@ -42,7 +42,7 @@ function makeDom() {
   const modalHtml = w.document.getElementById('modal-root').innerHTML;
   check('登录弹窗可渲染', /modal-backdrop/.test(modalHtml));
   check('登录弹窗含输入框', /pw-email/.test(modalHtml) && /pw-pass/.test(modalHtml));
-  check('登录弹窗含三个 tab', /密码登录/.test(modalHtml) && /注册账号/.test(modalHtml) && /验证码登录/.test(modalHtml));
+  check('登录弹窗为 CloudBase 密码登录', /账号登录/.test(modalHtml) && /初始密码/.test(modalHtml) && !/注册账号/.test(modalHtml));
 
   console.log('\n结果：' + pass + ' 通过 / ' + fail + ' 失败');
   process.exit(fail ? 1 : 0);

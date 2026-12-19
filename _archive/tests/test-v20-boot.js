@@ -260,6 +260,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const inlined = SRC('index.html')
       .replace(/<script[^>]*src="[^"]*cdn\.jsdelivr[^"]*"[^>]*><\/script>/g, '')
       .replace(/<script[^>]*src="[^"]*vendor\/[^"]*"[^>]*><\/script>/g, '')
+      .replace(/<script[^>]*src="[^"]*cloudbase-adapter\.js[^"]*"[^>]*><\/script>/g, '')
       .replace(/<script[^>]*src="([^"?]+\.js)(?:\?[^"]*)?"[^>]*><\/script>/g, (all, f) => '<script>' + SRC(f) + '</script>');
     const cloud = makeCloud(null, { user: { id: 'u1', email: 's@zju.edu.cn' } });
     const errs = [];
@@ -269,6 +270,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         w.WorkBuddyCloud = { createWorkBuddyCloud: () => cloud };
         w.APP_PUBLIC_CONFIG = {
           endpoint: 'x', oauthRelayBaseUrl: 'y', publishableKey: 'z',
+          cloudbaseEnv: 'test-env', cloudbaseRegion: 'ap-shanghai', cloudbasePublishableKey: 'cb_pk_test', cloudbaseBucket: 'sloffde',
           version: VERSION, shareCode: 'IRVZDGUFPK', initialAdminEmail: '3250105364@zju.edu.cn', privateFileQuota: 20
         };
         try { Object.defineProperty(w, 'localStorage', { value: makeStorage(), configurable: true }); } catch (e) {}

@@ -47,6 +47,9 @@
     .toc a { color: var(--text); text-decoration: none; font-size: 14px; }
     .toc a:hover { color: var(--teal-800); }
     footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+    .site-footer { margin: 32px auto 0; padding: 18px 20px 36px; text-align: center; font-size: 12px; }
+    .site-footer a { color: var(--muted); text-decoration: none; }
+    .site-footer a:hover { color: var(--teal-800); text-decoration: underline; }
     @media (max-width: 860px) { .layout { grid-template-columns: 1fr; padding: 16px; } .side { position: static; } main { padding: 24px 20px; } .toc { grid-template-columns: 1fr; } }
     /* 手机端：表格单元格允许换行，避免整页横向溢出 */
     @media (max-width: 640px) {
@@ -64,9 +67,36 @@
       .step { padding: 12px 14px; }
     }
     @media print { body { background: #fff; } .layout { display: block; max-width: none; padding: 0; } .side { display: none; } main { border: 0; padding: 0; } h2 { page-break-after: avoid; } .step, .callout, table, pre { page-break-inside: avoid; } }
+    /* 顶栏导航：主页不显示，其余页面统一显示（手册页独立样式，不依赖 styles.css） */
+    .mp-topbar { background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
+    .mp-topbar .mp-inner { max-width: 1100px; margin: 0 auto; padding: 0 20px; height: 56px; display: flex; align-items: center; gap: 14px; }
+    .mp-topbar .brand { font-size: 17px; font-weight: 800; color: var(--teal-900); text-decoration: none; letter-spacing: .5px; white-space: nowrap; }
+    .mp-topbar .brand em { color: #ff8f00; font-style: normal; }
+    .mp-topbar .nav { display: flex; gap: 2px; flex-wrap: wrap; }
+    .mp-topbar .nav-link { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; padding: 7px 10px; border-radius: 8px; white-space: nowrap; }
+    .mp-topbar .nav-link:hover { background: var(--bg); color: var(--text); }
+    .mp-topbar .nav-link.active { background: var(--teal-soft); color: var(--teal-800); }
+    @media (max-width: 620px) { .mp-topbar .mp-inner { height: auto; padding: 9px 14px; flex-wrap: wrap; } }
+    @media print { .mp-topbar { display: none; } }
   </style>
+  <script src="config.js?v=20261219v34"></script>
+  <script src="footer.js?v=20261219v34"></script>
 </head>
 <body>
+  <header class="topbar mp-topbar">
+    <div class="mp-inner">
+      <a class="brand" href="./">SLO<em>FFDE</em></a>
+      <nav class="nav nav-inline" style="margin-left:auto">
+        <a class="nav-link" href="./">首页</a>
+        <a class="nav-link" href="./#papers">历年题</a>
+        <a class="nav-link" href="./#notes">学习笔记</a>
+        <a class="nav-link" href="./#library">资料库</a>
+        <a class="nav-link" href="wrong.html">错题本</a>
+        <a class="nav-link" href="favorites.html">收藏夹</a>
+        <a class="nav-link active" href="manual.html">操作手册</a>
+      </nav>
+    </div>
+  </header>
   <div class="layout">
     <aside class="side">
       <a class="back" href="index.html">← 返回 SLOFFDE</a>
